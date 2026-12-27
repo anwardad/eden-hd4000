@@ -511,6 +511,32 @@ PipelineCache::PipelineCache(Tegra::MaxwellDeviceMemoryManager& device_memory_,
         .max_user_clip_distances = device.GetMaxUserClipDistances()
     };
 
+    // Report compatibility limits once when the Vulkan pipeline cache is initialized.
+    // These messages distinguish real fallbacks from features that still prevent a pipeline.
+    if (!profile.support_vertex_pipeline_stores_and_atomics) {
+        LOG_WARNING(Render_Vulkan,
+                    "Vulkan compatibility: vertexPipelineStoresAndAtomics is unavailable; "
+                    "graphics shaders that write storage resources before fragment will be skipped");
+    }
+    if (!profile.support_sampled_image_array_nonuniform_indexing ||
+        !profile.support_storage_image_array_nonuniform_indexing ||
+        !profile.support_uniform_texel_buffer_array_nonuniform_indexing ||
+        !profile.support_storage_texel_buffer_array_nonuniform_indexing) {
+        LOG_WARNING(Render_Vulkan,
+                    "Vulkan compatibility: one or more non-uniform descriptor indexing features "
+                    "are unavailable; shader accesses requiring those features may fail");
+    }
+    if (!profile.support_storage_buffer_8bit || !profile.support_storage_buffer_16bit) {
+        LOG_INFO(Render_Vulkan,
+                 "Vulkan compatibility: native 8/16-bit storage-buffer access is incomplete; "
+                 "the SPIR-V backend will use its wider 32-bit access path where supported");
+    }
+    if (!profile.support_int64_atomics) {
+        LOG_WARNING(Render_Vulkan,
+                    "Vulkan compatibility: 64-bit storage atomics are unavailable; existing "
+                    "shader fallback uses non-atomic read/modify/write and may race");
+    }
+
     // Oversized binds need buffer device address + Int64; a device whose storage buffer range
     // covers every 32-bit guest size never has one (AMD's Windows driver lost the device in
     // Xenoblade 2 with the table compiled into every shader).
