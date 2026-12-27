@@ -23,6 +23,8 @@ struct Profile {
     bool support_uniform_and_storage_buffer_16bit{};
     bool support_storage_buffer_16bit{};
     bool support_int64{};
+    // Vulkan vertex/tessellation/geometry shaders may not write storage resources when false.
+    bool support_vertex_pipeline_stores_and_atomics{true};
     bool support_large_storage_buffers{};
     bool support_vertex_instance_id{};
     bool support_float_controls{};
