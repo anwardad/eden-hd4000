@@ -77,6 +77,34 @@ auto MakeSpan(Container& container) {
     return std::span(container.data(), container.size());
 }
 
+bool IsPreFragmentStorageWriteStage(Shader::Stage stage) {
+    switch (stage) {
+    case Shader::Stage::VertexA:
+    case Shader::Stage::VertexB:
+    case Shader::Stage::TessellationControl:
+    case Shader::Stage::TessellationEval:
+    case Shader::Stage::Geometry:
+        return true;
+    case Shader::Stage::Fragment:
+    case Shader::Stage::Compute:
+        return false;
+    }
+    return false;
+}
+
+bool HasStorageWritesOrAtomics(const Shader::Info& info) {
+    const auto has_written_descriptor = [](const auto& descriptors) {
+        return std::ranges::any_of(descriptors, [](const auto& descriptor) {
+            return descriptor.is_written;
+        });
+    };
+    return info.stores_global_memory || info.uses_atomic_image_u32 ||
+           info.uses_typeless_image_writes ||
+           has_written_descriptor(info.storage_buffers_descriptors) ||
+           has_written_descriptor(info.image_descriptors) ||
+           has_written_descriptor(info.image_buffer_descriptors);
+}
+
 Shader::OutputTopology MaxwellToOutputTopology(Maxwell::PrimitiveTopology topology) {
     switch (topology) {
     case Maxwell::PrimitiveTopology::Points:
@@ -397,6 +425,8 @@ PipelineCache::PipelineCache(Tegra::MaxwellDeviceMemoryManager& device_memory_,
             device.IsUniformAndStorageBuffer16BitAccessSupported(),
         .support_storage_buffer_16bit = device.IsStorageBuffer16BitAccessSupported(),
         .support_int64 = device.IsShaderInt64Supported(),
+        .support_vertex_pipeline_stores_and_atomics =
+            device.IsVertexPipelineStoresAndAtomicsSupported(),
         // Off in the shared profile: each pipeline gets the table path only once it binds an
         // oversized buffer (CurrentGraphicsPipeline / CurrentComputePipeline). Devices with a
         // 4 GiB storage buffer range never do, so they never compile it.
@@ -1000,6 +1030,16 @@ std::unique_ptr<GraphicsPipeline> PipelineCache::CreateGraphicsPipeline(
             depth_range_scale = (*runtime_info.depth_range)[0];
         }
         ConvertLegacyToGeneric(program, runtime_info);
+        if (!profile.support_vertex_pipeline_stores_and_atomics &&
+            IsPreFragmentStorageWriteStage(program.stage) &&
+            HasStorageWritesOrAtomics(program.info)) {
+            LOG_WARNING(
+                Render_Vulkan,
+                "Skipping shader {:#016x}: it writes storage resources before the fragment stage, "
+                "but this Vulkan device lacks vertexPipelineStoresAndAtomics",
+                key.unique_hashes[index]);
+            return nullptr;
+        }
         const std::vector<u32> code{EmitSPIRV(large_storage ? large_profile : profile, runtime_info,
                                               program, binding)};
         device.SaveShader(code);
