@@ -167,7 +167,6 @@ VK_DEFINE_HANDLE(VmaAllocator)
     FEATURE_NAME(features, shaderImageGatherExtended)                                              \
     FEATURE_NAME(features, shaderStorageImageWriteWithoutFormat)                                   \
     FEATURE_NAME(features, tessellationShader)                                                     \
-    FEATURE_NAME(features, vertexPipelineStoresAndAtomics)                                         \
     FEATURE_NAME(features, wideLines)                                                              \
     FEATURE_NAME(host_query_reset, hostQueryReset)                                                 \
     FEATURE_NAME(shader_demote_to_helper_invocation, shaderDemoteToHelperInvocation)               \
@@ -198,7 +197,8 @@ VK_DEFINE_HANDLE(VmaAllocator)
     FEATURE_NAME(timeline_semaphore, timelineSemaphore)                                            \
     FEATURE_NAME(transform_feedback, transformFeedback)                                            \
     FEATURE_NAME(uniform_buffer_standard_layout, uniformBufferStandardLayout)                      \
-    FEATURE_NAME(vertex_input_dynamic_state, vertexInputDynamicState)
+    FEATURE_NAME(vertex_input_dynamic_state, vertexInputDynamicState)                                  \
+    FEATURE_NAME(features, vertexPipelineStoresAndAtomics)
 
 // These features are not required but can be helpful for drivers that can use it.
 #define FOR_EACH_VK_OPTIONAL_FEATURE(FEATURE_NAME)                                                 \
