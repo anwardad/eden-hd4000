@@ -520,6 +520,11 @@ FN_MAX_LIMIT_LIST
         return extensions.buffer_device_address;
     }
 
+    /// Returns true if vertex, tessellation, and geometry shaders may write storage resources.
+    bool IsVertexPipelineStoresAndAtomicsSupported() const {
+        return features.features.vertexPipelineStoresAndAtomics != VK_FALSE;
+    }
+
     /// Returns true if formatless image load is supported.
     bool IsFormatlessImageLoadSupported() const {
         return features.features.shaderStorageImageReadWithoutFormat;
