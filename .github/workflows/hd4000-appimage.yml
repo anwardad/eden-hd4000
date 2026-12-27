@@ -152,7 +152,7 @@ jobs:
             echo "Commit: ${{ github.sha }}"
             echo "CPU target: x86-64 baseline (no AVX2 or FMA requirement)"
             echo "Graphics: Vulkan and OpenGL backends compiled in"
-            echo "GPU drivers: supplied by the host system, not bundled"
+            echo "GPU driver compatibility: verify with the host Mesa/Vulkan driver"
             clang++-22 --version | head -n 1
             cmake --version | head -n 1
           } > artifacts/build-info.txt
