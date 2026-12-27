@@ -1,0 +1,176 @@
+name: HD4000 Linux AppImage
+
+on:
+  push:
+    branches:
+      - hd4000-compat
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hd4000-appimage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-appimage:
+    name: Build legacy x86-64 AppImage
+    runs-on: ubuntu-26.04
+    timeout-minutes: 360
+
+    env:
+      BUILD_TYPE: Release
+      BUILD_JOBS: 2
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install build and Qt dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf automake \
+            clang-22 lld-22 \
+            desktop-file-utils file git \
+            glslang-tools libglu1-mesa-dev libgl1-mesa-dev libegl1-mesa-dev \
+            libhidapi-dev libpulse-dev libasound2-dev libpipewire-0.3-dev \
+            libudev-dev libusb-1.0-0-dev libenet-dev \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
+            libxcb-xinerama0 libxcb-xkb1 libxcb-cursor-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libx11-dev libx11-xcb-dev libxext-dev \
+            libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev \
+            libxbyak-dev libboost-dev libboost-fiber-dev libboost-context-dev \
+            liblz4-dev libzstd-dev libssl-dev zlib1g-dev \
+            libavcodec-dev libavfilter-dev libavformat-dev libavutil-dev \
+            libavdevice-dev libswscale-dev libswresample-dev \
+            libva-dev libvdpau-dev libopus-dev \
+            libsdl3-dev libvulkan-dev vulkan-utility-libraries-dev \
+            spirv-headers ninja-build nasm pkg-config \
+            qt6-base-dev qt6-base-private-dev qt6-charts-dev qt6-tools-dev \
+            qt6-svg-dev qt6-svg-plugins qt6-image-formats-plugins \
+            libxcb-randr0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+
+          clang++-22 --version
+          ninja --version
+
+      - name: Install CMake 4.5.2
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 5 \
+            https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-linux-x86_64.tar.gz \
+            --output "$RUNNER_TEMP/cmake.tar.gz"
+          echo "0a00a79ae6bf9f829d9b88a9b1a770db7a5d6fc188cc18cdec698916ec9c257a  $RUNNER_TEMP/cmake.tar.gz" \
+            | sha256sum --check -
+          mkdir -p "$RUNNER_TEMP/cmake"
+          tar -xzf "$RUNNER_TEMP/cmake.tar.gz" \
+            --strip-components=1 -C "$RUNNER_TEMP/cmake"
+          echo "$RUNNER_TEMP/cmake/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/cmake/bin/cmake" --version
+
+      - name: Cache downloaded source dependencies
+        uses: actions/cache@v4
+        with:
+          path: .cache/cpm
+          key: eden-hd4000-cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'externals/CMakeLists.txt', 'CMakeModules/CPMUtil.cmake') }}
+          restore-keys: |
+            eden-hd4000-cpm-${{ runner.os }}-
+
+      - name: Configure legacy x86-64 build
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DCMAKE_C_COMPILER=clang-22 \
+            -DCMAKE_CXX_COMPILER=clang++-22 \
+            -DCMAKE_C_FLAGS="-march=x86-64 -mtune=generic" \
+            -DCMAKE_CXX_FLAGS="-march=x86-64 -mtune=generic" \
+            -DENABLE_QT=ON \
+            -DENABLE_OPENGL=ON \
+            -DENABLE_QT_TRANSLATION=OFF \
+            -DENABLE_UPDATE_CHECKER=OFF \
+            -DENABLE_WERROR=OFF \
+            -DYUZU_LEGACY=ON \
+            -DYUZU_TESTS=OFF \
+            -DYUZU_CMD=OFF \
+            -DYUZU_ROOM=OFF \
+            -DYUZU_ROOM_STANDALONE=OFF \
+            -DYUZU_USE_QT_MULTIMEDIA=OFF \
+            -DYUZU_USE_QT_WEB_ENGINE=OFF \
+            -DUSE_DISCORD_PRESENCE=OFF
+
+      - name: Compile Eden
+        run: cmake --build build --parallel "$BUILD_JOBS"
+
+      - name: Install Eden into AppDir
+        run: |
+          rm -rf AppDir
+          mkdir -p AppDir
+          DESTDIR="$PWD/AppDir" cmake --install build --prefix /usr --strip
+          test -x AppDir/usr/bin/eden
+          test -f AppDir/usr/share/applications/dev.eden_emu.eden.desktop
+          test -f AppDir/usr/share/icons/hicolor/scalable/apps/dev.eden_emu.eden.svg
+
+      - name: Download linuxdeploy and Qt plugin
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 5 \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage \
+            --output linuxdeploy
+          curl --fail --location --retry 5 \
+            https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage \
+            --output linuxdeploy-plugin-qt
+          chmod +x linuxdeploy linuxdeploy-plugin-qt
+          echo "$PWD" >> "$GITHUB_PATH"
+
+      - name: Create AppImage
+        run: |
+          set -euo pipefail
+          export QMAKE="$(command -v qmake6)"
+          test -x "$QMAKE"
+          linuxdeploy --appdir AppDir \
+            --executable AppDir/usr/bin/eden \
+            --desktop-file AppDir/usr/share/applications/dev.eden_emu.eden.desktop \
+            --icon-file AppDir/usr/share/icons/hicolor/scalable/apps/dev.eden_emu.eden.svg \
+            --plugin qt \
+            --output appimage
+
+          APPIMAGE="$(find . -maxdepth 1 -type f -name '*.AppImage' ! -name 'linuxdeploy*' -print -quit)"
+          test -n "$APPIMAGE"
+          mkdir -p artifacts
+          cp "$APPIMAGE" artifacts/Eden-HD4000.AppImage
+          chmod +x artifacts/Eden-HD4000.AppImage
+          sha256sum artifacts/Eden-HD4000.AppImage > artifacts/Eden-HD4000.AppImage.sha256
+
+          {
+            echo "Repository: ${{ github.repository }}"
+            echo "Branch: ${{ github.ref_name }}"
+            echo "Commit: ${{ github.sha }}"
+            echo "CPU target: x86-64 baseline (no AVX2 or FMA requirement)"
+            echo "Graphics: Vulkan and OpenGL backends compiled in"
+            echo "GPU drivers: supplied by the host system, not bundled"
+            clang++-22 --version | head -n 1
+            cmake --version | head -n 1
+          } > artifacts/build-info.txt
+
+      - name: Verify AppImage bundle
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000.AppImage" .
+          ./Eden-HD4000.AppImage --appimage-extract >/dev/null
+          test -x squashfs-root/AppRun
+          test -x squashfs-root/usr/bin/eden
+          rm -rf squashfs-root
+
+      - name: Upload downloadable AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: Eden-HD4000-AppImage
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
