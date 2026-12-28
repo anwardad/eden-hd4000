@@ -121,6 +121,14 @@ jobs:
       - name: Compile Eden
         run: cmake --build build --parallel "$BUILD_JOBS"
 
+      # Save immediately after the expensive compile. A later packaging or
+      # verification failure must not discard the compiled objects.
+      - name: Save compiled Eden build
+        uses: actions/cache/save@v4
+        with:
+          path: build
+          key: eden-hd4000-build-${{ runner.os }}-${{ github.sha }}
+
       - name: Download Eden legacy AppImage runtime
         run: |
           set -euo pipefail
