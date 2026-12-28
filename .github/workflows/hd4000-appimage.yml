@@ -130,30 +130,15 @@ jobs:
           path: build
           key: eden-hd4000-build-${{ runner.os }}-${{ github.sha }}
 
-      - name: Build baseline Sharun launcher
+      - name: Download Eden's prebuilt baseline Sharun and uruntime
         run: |
           set -euo pipefail
-          export RUSTFLAGS="-C target-cpu=x86-64 -C target-feature=-avx,-avx2,-fma,-f16c"
-
-          git clone --depth 1 https://github.com/VHSgunzo/sharun.git "$RUNNER_TEMP/sharun-src"
-          cd "$RUNNER_TEMP/sharun-src"
-
-          # Sharun's upstream Cargo config targets musl. Use the musl
-          # cross-linker explicitly; plain Ubuntu cc is a glibc linker and
-          # cannot supply musl crt objects. Keep the launcher panic-abort only.
-          rustup component add rust-src --toolchain nightly-x86_64-unknown-linux-gnu
-          rustup target add x86_64-unknown-linux-musl --toolchain nightly-x86_64-unknown-linux-gnu
-          export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
-          export CC_x86_64_unknown_linux_musl=musl-gcc
-          export RUSTFLAGS="-C target-cpu=x86-64 -C target-feature=-avx,-avx2,-fma,-f16c"
-          cargo -Z build-std-features=panic_immediate_abort build --release --target x86_64-unknown-linux-musl
-          cp target/x86_64-unknown-linux-musl/release/sharun "$GITHUB_WORKSPACE/sharun-baseline"
-          chmod +x "$GITHUB_WORKSPACE/sharun-baseline"
-
-          # Verify the source-built launcher under an Ivy Bridge CPU model.
-          qemu-x86_64 -cpu IvyBridge "$GITHUB_WORKSPACE/sharun-baseline" --help
-
-          cd "$GITHUB_WORKSPACE"
+          # Follow Eden's own .ci/linux/package.sh: use the official
+          # prebuilt all-in-one Sharun, not a locally compiled Rust binary.
+          curl --fail --location --retry 5 \
+            https://github.com/VHSgunzo/sharun/releases/latest/download/sharun-x86_64-aio \
+            --output sharun-aio
+          chmod +x sharun-aio
           curl --fail --location --retry 5 \
             https://github.com/VHSgunzo/uruntime/releases/latest/download/uruntime-appimage-dwarfs-x86_64 \
             --output uruntime
@@ -169,39 +154,45 @@ jobs:
           cp ../dist/dev.eden_emu.eden.svg .
           ln -sf ./dev.eden_emu.eden.svg ./.DirIcon
 
-          # Select the directory that actually contains Qt plugins.
-          LIBDIR=""
-          for candidate in /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib; do
-            if [ -d "$candidate/qt6/plugins" ]; then
-              LIBDIR="$candidate"
-              break
-            fi
-          done
-          if [ -z "$LIBDIR" ]; then
-            echo "Could not locate the Qt 6 plugin directory."
-            find /usr/lib /usr/lib64 -maxdepth 4 -type d -path '*/qt6/plugins' -print 2>/dev/null || true
-            exit 1
+          # Match Eden's upstream package.sh library-directory selection.
+          LIBDIR="/usr/lib"
+          if [ ! -d "$LIBDIR/qt6" ]; then
+            LIBDIR="/usr/lib64"
           fi
-          echo "Using library directory: $LIBDIR"
+          if [ ! -d "$LIBDIR/qt6" ]; then
+            LIBDIR="/usr/lib/x86_64-linux-gnu"
+          fi
+          test -d "$LIBDIR/qt6/plugins"
 
-          # Bundle Eden and its runtime dependencies with the source-built
-          # baseline Sharun. lib4bin accepts executable/library paths after
-          # its options; do not pass system utility paths as wrapper arguments.
-          SHARUN="$GITHUB_WORKSPACE/sharun-baseline" \
-          DST_DIR="$PWD" \
-            "$RUNNER_TEMP/sharun-src/lib4bin" -w -k -v -s -g \
-            ../build/bin/eden \
+          # This is Eden's own packaging invocation: use the prebuilt AIO
+          # launcher, run dependency discovery under Xvfb, and let strace
+          # discover runtime-loaded libraries and Qt plugins.
+          xvfb-run -a ./../sharun-aio l -p -v -e -s -k \
+            ../build/bin/eden* \
             $LIBDIR/lib*GL*.so* \
+            $LIBDIR/dri/* \
+            $LIBDIR/vdpau/* \
             $LIBDIR/libvulkan* \
             $LIBDIR/libXss.so* \
+            $LIBDIR/libdecor-0.so* \
+            $LIBDIR/libgamemode.so* \
             $LIBDIR/qt6/plugins/audio/* \
+            $LIBDIR/qt6/plugins/bearer/* \
             $LIBDIR/qt6/plugins/imageformats/* \
+            $LIBDIR/qt6/plugins/iconengines/* \
             $LIBDIR/qt6/plugins/platforms/* \
             $LIBDIR/qt6/plugins/platformthemes/* \
             $LIBDIR/qt6/plugins/platforminputcontexts/* \
-            $LIBDIR/qt6/plugins/styles/*
+            $LIBDIR/qt6/plugins/styles/* \
+            $LIBDIR/qt6/plugins/xcbglintegrations/* \
+            $LIBDIR/qt6/plugins/wayland-*/* \
+            $LIBDIR/pulseaudio/* \
+            $LIBDIR/pipewire-0.3/* \
+            $LIBDIR/spa-0.2/*/* \
+            $LIBDIR/alsa-lib/*
 
-          ln -sf ./sharun ./AppRun
+          # Match upstream's AppRun and runtime library-path generation.
+          ln -f ./sharun ./AppRun
           ./sharun -g
           cd ..
 
@@ -221,10 +212,9 @@ jobs:
             echo "Repository: ${{ github.repository }}"
             echo "Branch: ${{ github.ref_name }}"
             echo "Commit: ${{ github.sha }}"
-            echo "CPU target: Eden legacy generic x86-64; Sharun/Wrappe rebuilt for x86-64 baseline and tested under QEMU IvyBridge"
-            echo "CMake preset: YUZU_BUILD_PRESET=generic"
+            echo "CPU target: Eden legacy generic x86-64"
             echo "GPU compatibility: YUZU_LEGACY=ON plus HD4000 Vulkan compatibility patches"
-            echo "Graphics: Vulkan and OpenGL backends compiled in"
+            echo "Packaging: upstream Eden package.sh with prebuilt Sharun AIO"
             clang++-22 --version | head -n 1
             cmake --version | head -n 1
           } > artifacts/build-info.txt
