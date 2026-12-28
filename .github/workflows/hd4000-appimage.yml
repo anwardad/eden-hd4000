@@ -36,7 +36,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             autoconf automake \
             clang-22 lld-22 gcc-16 g++-16 \
-            desktop-file-utils file git \
+            desktop-file-utils file git wget xvfb zsync \
             glslang-tools libglu1-mesa-dev libgl1-mesa-dev libegl1-mesa-dev \
             libhidapi-dev libpulse-dev libasound2-dev libpipewire-0.3-dev \
             libudev-dev libusb-1.0-0-dev libenet-dev \
@@ -95,13 +95,7 @@ jobs:
 
       - name: Configure legacy x86-64 build
         run: |
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
-            -DCMAKE_INSTALL_PREFIX=/usr \
-            -DCMAKE_C_COMPILER=clang-22 \
-            -DCMAKE_CXX_COMPILER=clang++-22 \
-            -DCMAKE_C_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/16 -march=x86-64 -mtune=generic" \
-            -DCMAKE_CXX_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/16 -march=x86-64 -mtune=generic" \
+          # Match Eden's official Linux legacy target: generic x86-64, not v3.\n          # YUZU_BUILD_PRESET controls Eden's architecture preset; YUZU_LEGACY\n          # below is a separate older-GPU compatibility option.\n          cmake -S . -B build -G Ninja \\\n            -DCMAKE_BUILD_TYPE=$BUILD_TYPE \\\n            -DCMAKE_INSTALL_PREFIX=/usr \\\n            -DCMAKE_C_COMPILER=gcc-16 \\\n            -DCMAKE_CXX_COMPILER=g++-16 \\\n            -DCMAKE_C_FLAGS="-march=x86-64 -mtune=generic -O3" \\\n            -DCMAKE_CXX_FLAGS="-march=x86-64 -mtune=generic -O3" \\\n            -DYUZU_BUILD_PRESET=generic \\
             -DENABLE_QT=ON \
             -DENABLE_OPENGL=ON \
             -DENABLE_QT_TRANSLATION=OFF \
@@ -128,34 +122,55 @@ jobs:
           test -f AppDir/usr/share/applications/dev.eden_emu.eden.desktop
           test -f AppDir/usr/share/icons/hicolor/scalable/apps/dev.eden_emu.eden.svg
 
-      - name: Download linuxdeploy and Qt plugin
+      - name: Download Eden legacy AppImage runtime
         run: |
           set -euo pipefail
           curl --fail --location --retry 5 \
-            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage \
-            --output linuxdeploy
+            https://github.com/VHSgunzo/sharun/releases/latest/download/sharun-x86_64-aio \
+            --output sharun-aio
           curl --fail --location --retry 5 \
-            https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage \
-            --output linuxdeploy-plugin-qt
-          chmod +x linuxdeploy linuxdeploy-plugin-qt
-          echo "$PWD" >> "$GITHUB_PATH"
+            https://github.com/VHSgunzo/uruntime/releases/latest/download/uruntime-appimage-dwarfs-x86_64 \
+            --output uruntime
+          chmod +x sharun-aio uruntime
 
-      - name: Create AppImage
+      - name: Create legacy AppImage
         run: |
           set -euo pipefail
-          export QMAKE="$(command -v qmake6)"
-          test -x "$QMAKE"
-          linuxdeploy --appdir AppDir \
-            --executable AppDir/usr/bin/eden \
-            --desktop-file AppDir/usr/share/applications/dev.eden_emu.eden.desktop \
-            --icon-file AppDir/usr/share/icons/hicolor/scalable/apps/dev.eden_emu.eden.svg \
-            --plugin qt \
-            --output appimage
+          mkdir -p AppDir
+          cd AppDir
+          cp ../dist/dev.eden_emu.eden.desktop .
+          cp ../dist/dev.eden_emu.eden.svg .
+          ln -sf ./dev.eden_emu.eden.svg ./.DirIcon
 
-          APPIMAGE="$(find . -maxdepth 1 -type f -name '*.AppImage' ! -name 'linuxdeploy*' -print -quit)"
-          test -n "$APPIMAGE"
+          LIBDIR=/usr/lib
+          if [ ! -d "$LIBDIR/qt6" ]; then LIBDIR=/usr/lib64; fi
+          if [ ! -d "$LIBDIR/qt6" ]; then LIBDIR=/usr/lib/x86_64-linux-gnu; fi
+
+          xvfb-run -a ../sharun-aio l -p -v -e -s -k \
+            ../build/bin/eden \
+            $LIBDIR/lib*GL*.so* \
+            $LIBDIR/libvulkan* \
+            $LIBDIR/libXss.so* \
+            $LIBDIR/qt6/plugins/audio/* \
+            $LIBDIR/qt6/plugins/imageformats/* \
+            $LIBDIR/qt6/plugins/platforms/* \
+            $LIBDIR/qt6/plugins/platformthemes/* \
+            $LIBDIR/qt6/plugins/platforminputcontexts/* \
+            $LIBDIR/qt6/plugins/styles/*
+
+          ln -f ./sharun ./AppRun
+          ./sharun -g
+          cd ..
+
+          ./uruntime --appimage-mkdwarfs -f \
+            --set-owner 0 --set-group 0 \
+            --no-history --no-create-timestamp \
+            --compression zstd:level=19 -S26 -B32 \
+            --header uruntime -N 4 \
+            -i ./AppDir -o Eden-HD4000-legacy.AppImage
+
           mkdir -p artifacts
-          cp "$APPIMAGE" artifacts/Eden-HD4000.AppImage
+          cp Eden-HD4000-legacy.AppImage artifacts/Eden-HD4000.AppImage
           chmod +x artifacts/Eden-HD4000.AppImage
           sha256sum artifacts/Eden-HD4000.AppImage > artifacts/Eden-HD4000.AppImage.sha256
 
@@ -163,10 +178,11 @@ jobs:
             echo "Repository: ${{ github.repository }}"
             echo "Branch: ${{ github.ref_name }}"
             echo "Commit: ${{ github.sha }}"
-            echo "CPU target: x86-64 baseline (no AVX2 or FMA requirement)"
+            echo "CPU target: Eden official legacy target (generic x86-64; no x86-64-v2/v3 requirement)"
+            echo "CMake preset: YUZU_BUILD_PRESET=generic"
+            echo "GPU compatibility: YUZU_LEGACY=ON plus HD4000 Vulkan compatibility patches"
             echo "Graphics: Vulkan and OpenGL backends compiled in"
-            echo "GPU driver compatibility: verify with the host Mesa/Vulkan driver"
-            clang++-22 --version | head -n 1
+            gcc-16 --version | head -n 1
             cmake --version | head -n 1
           } > artifacts/build-info.txt
 
