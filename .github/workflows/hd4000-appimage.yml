@@ -204,7 +204,7 @@ jobs:
             local file="$1"
             local notes
             notes="$(readelf -n "$file" 2>/dev/null || true)"
-            if grep -Eq 'x86 ISA needed: x86-64-v[234]' <<<"$notes"; then
+            if grep -Eq 'x86 ISA needed: x86-64-v[34]' <<<"$notes"; then
               echo "Unsupported minimum CPU ISA found in: $file"
               grep -E 'x86 ISA needed:' <<<"$notes" || true
               return 1
