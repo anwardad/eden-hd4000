@@ -194,7 +194,10 @@ jobs:
           cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000.AppImage" .
           ./Eden-HD4000.AppImage --appimage-extract >/dev/null
           test -x squashfs-root/AppRun
-          eden_bin="$(find squashfs-root -type f -name eden -perm -111 -print -quit)"
+          # Sharun exposes the launcher as a symlink at bin/eden; the real
+          # executable is stored under shared/bin/eden. Search the real file,
+          # not only regular files named eden (which misses the launcher link).
+          eden_bin="$(find squashfs-root -type f -path '*/shared/bin/eden' -perm -111 -print -quit)"
           test -n "$eden_bin"
           echo "Eden executable: $eden_bin"
 
