@@ -37,7 +37,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             autoconf automake \
             clang-22 lld-22 gcc-16 g++-16 binutils \
-            desktop-file-utils file git wget xvfb \
+            desktop-file-utils file git wget xvfb patchelf strace which musl-tools qemu-user \
             glslang-tools libglu1-mesa-dev libgl1-mesa-dev libegl1-mesa-dev \
             libhidapi-dev libpulse-dev libasound2-dev libpipewire-0.3-dev \
             libudev-dev libusb-1.0-0-dev libenet-dev \
@@ -130,16 +130,63 @@ jobs:
           path: build
           key: eden-hd4000-build-${{ runner.os }}-${{ github.sha }}
 
-      - name: Download Eden legacy AppImage runtime
+      - name: Install Rust nightly for legacy launcher
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: x86_64-unknown-linux-musl
+
+      # The prebuilt Sharun AIO includes a self-extracting Wrappe runner.
+      # Build both Rust components ourselves with an explicit x86-64 baseline:
+      # otherwise the tiny AppDir/bin/eden launcher can SIGILL before Eden starts.
+      - name: Build baseline Sharun and Wrappe runtime
         run: |
           set -euo pipefail
-          curl --fail --location --retry 5 \
-            https://github.com/VHSgunzo/sharun/releases/latest/download/sharun-x86_64-aio \
-            --output sharun-aio
+          export RUSTFLAGS="-C target-cpu=x86-64 -C target-feature=-avx,-avx2,-fma,-f16c"
+          export CFLAGS="-march=x86-64 -mtune=generic -mno-avx -mno-avx2 -mno-fma -mno-f16c"
+          export CXXFLAGS="$CFLAGS"
+          export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
+
+          git clone --depth 1 https://github.com/VHSgunzo/sharun.git "$RUNNER_TEMP/sharun-src"
+          git clone --depth 1 https://github.com/Systemcluster/wrappe.git "$RUNNER_TEMP/wrappe-src"
+
+          cd "$RUNNER_TEMP/sharun-src"
+          cargo build --release --target x86_64-unknown-linux-musl
+          cp target/x86_64-unknown-linux-musl/release/sharun "$RUNNER_TEMP/sharun-x86_64"
+
+          cd "$RUNNER_TEMP/wrappe-src"
+          cargo build --release --target x86_64-unknown-linux-musl
+          cp target/x86_64-unknown-linux-musl/release/wrappe "$RUNNER_TEMP/wrappe-x86_64"
+
+          # Re-create the Sharun AIO exactly as its upstream build script does,
+          # but feed it our baseline-compiled Sharun and Wrappe binaries.
+          mkdir -p "$RUNNER_TEMP/sharun-aio-build"
+          cd "$RUNNER_TEMP/sharun-aio-build"
+          cp "$RUNNER_TEMP/sharun-src/lib4bin" ./lib4bin
+          chmod +x ./lib4bin
+
+          BINS="bash patchelf strip strace find file grep sed awk md5sum xargs kill rm cp ln mv sleep echo readlink chmod sort tr printenv cut mkdir basename dirname uname wget tail date tar gzip ls"
+          BINS_PATHS=""
+          for bin in $BINS; do
+            BINS_PATHS="$BINS_PATHS $(command -v "$bin")"
+          done
+
+          SHARUN="$RUNNER_TEMP/sharun-x86_64" \
+          WRAPPE="$RUNNER_TEMP/wrappe-x86_64" \
+            ./lib4bin -k -o -c 22 -s -g $BINS_PATHS "$RUNNER_TEMP/wrappe-x86_64"
+
+          test -x ./sharun
+          mv ./sharun "$GITHUB_WORKSPACE/sharun-aio"
+          chmod +x "$GITHUB_WORKSPACE/sharun-aio"
+
+          # Run the actual self-extracting launcher with an emulated Ivy Bridge
+          # CPU. This catches unsupported instructions that ELF ISA notes miss.
+          qemu-x86_64 -cpu IvyBridge "$GITHUB_WORKSPACE/sharun-aio" --version
+
+          cd "$GITHUB_WORKSPACE"
           curl --fail --location --retry 5 \
             https://github.com/VHSgunzo/uruntime/releases/latest/download/uruntime-appimage-dwarfs-x86_64 \
             --output uruntime
-          chmod +x sharun-aio uruntime
+          chmod +x uruntime
 
       - name: Create legacy AppImage
         run: |
@@ -198,7 +245,7 @@ jobs:
             echo "Repository: ${{ github.repository }}"
             echo "Branch: ${{ github.ref_name }}"
             echo "Commit: ${{ github.sha }}"
-            echo "CPU target: Eden official legacy target (generic x86-64; no x86-64-v2/v3 requirement)"
+            echo "CPU target: Eden legacy generic x86-64; Sharun/Wrappe rebuilt for x86-64 baseline and tested under QEMU IvyBridge"
             echo "CMake preset: YUZU_BUILD_PRESET=generic"
             echo "GPU compatibility: YUZU_LEGACY=ON plus HD4000 Vulkan compatibility patches"
             echo "Graphics: Vulkan and OpenGL backends compiled in"
