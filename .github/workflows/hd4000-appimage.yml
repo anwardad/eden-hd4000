@@ -11,7 +11,8 @@ permissions:
 
 concurrency:
   group: hd4000-appimage-${{ github.ref }}
-  cancel-in-progress: true
+  # Never cancel a multi-hour compile because another commit was pushed.
+  cancel-in-progress: false
 
 jobs:
   build-appimage:
@@ -150,9 +151,20 @@ jobs:
           cp ../dist/dev.eden_emu.eden.svg .
           ln -sf ./dev.eden_emu.eden.svg ./.DirIcon
 
-          LIBDIR=/usr/lib
-          if [ ! -d "$LIBDIR/qt6" ]; then LIBDIR=/usr/lib64; fi
-          if [ ! -d "$LIBDIR/qt6" ]; then LIBDIR=/usr/lib/x86_64-linux-gnu; fi
+          # Select the directory that actually contains Qt plugins.
+          LIBDIR=""
+          for candidate in /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib; do
+            if [ -d "$candidate/qt6/plugins" ]; then
+              LIBDIR="$candidate"
+              break
+            fi
+          done
+          if [ -z "$LIBDIR" ]; then
+            echo "Could not locate the Qt 6 plugin directory."
+            find /usr/lib /usr/lib64 -maxdepth 4 -type d -path '*/qt6/plugins' -print 2>/dev/null || true
+            exit 1
+          fi
+          echo "Using library directory: $LIBDIR"
 
           xvfb-run -a ../sharun-aio l -p -v -e -s -k \
             ../build/bin/eden \
@@ -202,12 +214,17 @@ jobs:
           cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000.AppImage" .
           ./Eden-HD4000.AppImage --appimage-extract >/dev/null
           test -x squashfs-root/AppRun
-          # Sharun exposes the launcher as a symlink at bin/eden; the real
-          # executable is stored under shared/bin/eden. Search the real file,
-          # not only regular files named eden (which misses the launcher link).
-          eden_bin="$(find squashfs-root -type f -path '*/shared/bin/eden' -perm -111 -print -quit)"
-          test -n "$eden_bin"
+          # Follow Sharun's symlinks: its public bin/eden launcher points
+          # into shared/bin, and find without -L can miss the real executable.
+          eden_bin="$(find -L squashfs-root -type f -name eden -perm -111 -print -quit)"
+          if [ -z "$eden_bin" ]; then
+            echo "Could not find the packaged Eden executable."
+            find squashfs-root -maxdepth 5 -type l -ls || true
+            find squashfs-root -maxdepth 6 -type f -perm -111 -print || true
+            exit 1
+          fi
           echo "Eden executable: $eden_bin"
+          test -x "$eden_bin"
 
           # Inspect only GNU_PROPERTY_X86_ISA_1_NEEDED notes. A broad grep over
           # readelf output can false-positive on unrelated strings in ELF notes.
