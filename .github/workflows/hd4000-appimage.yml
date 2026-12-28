@@ -138,10 +138,16 @@ jobs:
           git clone --depth 1 https://github.com/VHSgunzo/sharun.git "$RUNNER_TEMP/sharun-src"
           cd "$RUNNER_TEMP/sharun-src"
 
-          # Sharun enables Cargo build-std; nightly therefore needs rust-src.
+          # Sharun's upstream Cargo config targets musl. Use the musl
+          # cross-linker explicitly; plain Ubuntu cc is a glibc linker and
+          # cannot supply musl crt objects. Keep the launcher panic-abort only.
           rustup component add rust-src --toolchain nightly-x86_64-unknown-linux-gnu
-          cargo build --release
-          cp target/release/sharun "$GITHUB_WORKSPACE/sharun-baseline"
+          rustup target add x86_64-unknown-linux-musl --toolchain nightly-x86_64-unknown-linux-gnu
+          export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc
+          export CC_x86_64_unknown_linux_musl=musl-gcc
+          export RUSTFLAGS="-C target-cpu=x86-64 -C target-feature=-avx,-avx2,-fma,-f16c -C panic=abort"
+          cargo build --release --target x86_64-unknown-linux-musl
+          cp target/x86_64-unknown-linux-musl/release/sharun "$GITHUB_WORKSPACE/sharun-baseline"
           chmod +x "$GITHUB_WORKSPACE/sharun-baseline"
 
           # Verify the source-built launcher under an Ivy Bridge CPU model.
