@@ -145,8 +145,10 @@ jobs:
           chmod +x uruntime
 
       - name: Create legacy AppImage
+        shell: bash
         run: |
-          set -euo pipefail
+          set -Eeuo pipefail
+          set -x
           rm -rf AppDir
           mkdir -p AppDir
           cd AppDir
@@ -154,44 +156,53 @@ jobs:
           cp ../dist/dev.eden_emu.eden.svg .
           ln -sf ./dev.eden_emu.eden.svg ./.DirIcon
 
-          # Match Eden's upstream package.sh library-directory selection.
+          # Use the same library root as Eden's upstream package.sh.
           LIBDIR="/usr/lib"
-          if [ ! -d "$LIBDIR/qt6" ]; then
-            LIBDIR="/usr/lib64"
-          fi
-          if [ ! -d "$LIBDIR/qt6" ]; then
-            LIBDIR="/usr/lib/x86_64-linux-gnu"
-          fi
+          if [ ! -d "$LIBDIR/qt6" ]; then LIBDIR="/usr/lib64"; fi
+          if [ ! -d "$LIBDIR/qt6" ]; then LIBDIR="/usr/lib/x86_64-linux-gnu"; fi
           test -d "$LIBDIR/qt6/plugins"
+          test -x ../sharun-aio
+          test -x ../build/bin/eden
 
-          # This is Eden's own packaging invocation: use the prebuilt AIO
-          # launcher, run dependency discovery under Xvfb, and let strace
-          # discover runtime-loaded libraries and Qt plugins.
-          xvfb-run -a ./../sharun-aio l -p -v -e -s -k \
-            ../build/bin/eden* \
-            $LIBDIR/lib*GL*.so* \
-            $LIBDIR/dri/* \
-            $LIBDIR/vdpau/* \
-            $LIBDIR/libvulkan* \
-            $LIBDIR/libXss.so* \
-            $LIBDIR/libdecor-0.so* \
-            $LIBDIR/libgamemode.so* \
-            $LIBDIR/qt6/plugins/audio/* \
-            $LIBDIR/qt6/plugins/bearer/* \
-            $LIBDIR/qt6/plugins/imageformats/* \
-            $LIBDIR/qt6/plugins/iconengines/* \
-            $LIBDIR/qt6/plugins/platforms/* \
-            $LIBDIR/qt6/plugins/platformthemes/* \
-            $LIBDIR/qt6/plugins/platforminputcontexts/* \
-            $LIBDIR/qt6/plugins/styles/* \
-            $LIBDIR/qt6/plugins/xcbglintegrations/* \
-            $LIBDIR/qt6/plugins/wayland-*/* \
-            $LIBDIR/pulseaudio/* \
-            $LIBDIR/pipewire-0.3/* \
-            $LIBDIR/spa-0.2/*/* \
-            $LIBDIR/alsa-lib/*
+          # Eden's upstream list contains optional plugin directories that
+          # are not installed on every Ubuntu runner. Expand only paths that
+          # actually exist; otherwise unmatched globs are passed literally
+          # to Sharun and make its dependency scan fail with status 1.
+          shopt -s nullglob
+          bundle_args=(
+            ../build/bin/eden*
+            "$LIBDIR"/lib*GL*.so*
+            "$LIBDIR"/dri/*
+            "$LIBDIR"/vdpau/*
+            "$LIBDIR"/libvulkan*
+            "$LIBDIR"/libXss.so*
+            "$LIBDIR"/libdecor-0.so*
+            "$LIBDIR"/libgamemode.so*
+            "$LIBDIR"/qt6/plugins/audio/*
+            "$LIBDIR"/qt6/plugins/bearer/*
+            "$LIBDIR"/qt6/plugins/imageformats/*
+            "$LIBDIR"/qt6/plugins/iconengines/*
+            "$LIBDIR"/qt6/plugins/platforms/*
+            "$LIBDIR"/qt6/plugins/platformthemes/*
+            "$LIBDIR"/qt6/plugins/platforminputcontexts/*
+            "$LIBDIR"/qt6/plugins/styles/*
+            "$LIBDIR"/qt6/plugins/xcbglintegrations/*
+            "$LIBDIR"/qt6/plugins/wayland-*/*
+            "$LIBDIR"/pulseaudio/*
+            "$LIBDIR"/pipewire-0.3/*
+            "$LIBDIR"/spa-0.2/*/*
+            "$LIBDIR"/alsa-lib/*
+          )
+          if [ "${#bundle_args[@]}" -eq 0 ]; then
+            echo "No files were selected for Sharun bundling."
+            exit 1
+          fi
+          printf 'Sharun input: %s\n' "${bundle_args[@]}"
+          echo "Starting upstream Sharun dependency discovery..."
+          xvfb-run -a -- ../sharun-aio l -p -v -e -s -k "${bundle_args[@]}"
+          echo "Sharun dependency discovery completed."
 
-          # Match upstream's AppRun and runtime library-path generation.
+          test -x ./sharun
           ln -f ./sharun ./AppRun
           ./sharun -g
           cd ..
