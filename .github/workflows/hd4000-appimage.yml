@@ -82,6 +82,17 @@ jobs:
           restore-keys: |
             eden-hd4000-cpm-${{ runner.os }}-
 
+      # Preserve the fully configured Ninja tree between runs. If packaging or
+      # verification fails, the next run can reuse compiled objects instead of
+      # rebuilding Eden from zero.
+      - name: Cache compiled Eden build
+        uses: actions/cache@v4
+        with:
+          path: build
+          key: eden-hd4000-build-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            eden-hd4000-build-${{ runner.os }}-
+
       - name: Configure legacy x86-64 build
         run: |
           # Eden's official "legacy" target is generic x86-64.
@@ -176,24 +187,38 @@ jobs:
           } > artifacts/build-info.txt
 
       - name: Verify AppImage bundle
+        shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
           cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000.AppImage" .
           ./Eden-HD4000.AppImage --appimage-extract >/dev/null
           test -x squashfs-root/AppRun
-          find squashfs-root -type f -name eden -perm -111 -print -quit | grep -q .
-          # Reject any bundled ELF that advertises a newer minimum x86-64 ISA.
-          if readelf -n Eden-HD4000.AppImage 2>/dev/null | grep -Eq 'x86-64-v[234]'; then
-            echo "AppImage runtime requires x86-64-v2 or newer; refusing artifact"
-            exit 1
-          fi
+          eden_bin="$(find squashfs-root -type f -name eden -perm -111 -print -quit)"
+          test -n "$eden_bin"
+          echo "Eden executable: $eden_bin"
+
+          # Inspect only GNU_PROPERTY_X86_ISA_1_NEEDED notes. A broad grep over
+          # readelf output can false-positive on unrelated strings in ELF notes.
+          check_isa() {
+            local file="$1"
+            local notes
+            notes="$(readelf -n "$file" 2>/dev/null || true)"
+            if grep -Eq 'x86 ISA needed: x86-64-v[234]' <<<"$notes"; then
+              echo "Unsupported minimum CPU ISA found in: $file"
+              grep -E 'x86 ISA needed:' <<<"$notes" || true
+              return 1
+            fi
+          }
+
+          check_isa Eden-HD4000.AppImage
           while IFS= read -r -d '' elf; do
-            if readelf -n "$elf" 2>/dev/null | grep -Eq 'x86-64-v[234]'; then
-              echo "Unsupported ISA requirement found in: $elf"
-              exit 1
+            if file -b "$elf" | grep -q '^ELF'; then
+              check_isa "$elf"
             fi
           done < <(find squashfs-root -type f -print0)
+
+          echo "AppImage structure and baseline x86-64 ISA checks passed."
           rm -rf squashfs-root
 
       - name: Upload downloadable AppImage
