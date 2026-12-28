@@ -134,6 +134,7 @@ jobs:
         uses: dtolnay/rust-toolchain@nightly
         with:
           targets: x86_64-unknown-linux-musl
+          components: rust-src
 
       # The prebuilt Sharun AIO includes a self-extracting Wrappe runner.
       # Build both Rust components ourselves with an explicit x86-64 baseline:
