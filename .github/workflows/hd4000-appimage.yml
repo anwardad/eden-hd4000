@@ -138,6 +138,8 @@ jobs:
           git clone --depth 1 https://github.com/VHSgunzo/sharun.git "$RUNNER_TEMP/sharun-src"
           cd "$RUNNER_TEMP/sharun-src"
 
+          # Sharun enables Cargo build-std; nightly therefore needs rust-src.
+          rustup component add rust-src --toolchain nightly-x86_64-unknown-linux-gnu
           cargo build --release
           cp target/release/sharun "$GITHUB_WORKSPACE/sharun-baseline"
           chmod +x "$GITHUB_WORKSPACE/sharun-baseline"
