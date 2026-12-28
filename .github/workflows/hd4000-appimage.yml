@@ -95,7 +95,15 @@ jobs:
 
       - name: Configure legacy x86-64 build
         run: |
-          # Match Eden's official Linux legacy target: generic x86-64, not v3.\n          # YUZU_BUILD_PRESET controls Eden's architecture preset; YUZU_LEGACY\n          # below is a separate older-GPU compatibility option.\n          cmake -S . -B build -G Ninja \\\n            -DCMAKE_BUILD_TYPE=$BUILD_TYPE \\\n            -DCMAKE_INSTALL_PREFIX=/usr \\\n            -DCMAKE_C_COMPILER=gcc-16 \\\n            -DCMAKE_CXX_COMPILER=g++-16 \\\n            -DCMAKE_C_FLAGS="-march=x86-64 -mtune=generic -O3" \\\n            -DCMAKE_CXX_FLAGS="-march=x86-64 -mtune=generic -O3" \\\n            -DYUZU_BUILD_PRESET=generic \\
+          # Eden's official "legacy" target is generic x86-64.
+          # This is separate from YUZU_LEGACY, which enables older-GPU patches.
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
+            -DCMAKE_C_COMPILER=gcc-16 \
+            -DCMAKE_CXX_COMPILER=g++-16 \
+            -DCMAKE_C_FLAGS="-march=x86-64 -mtune=generic -O3" \
+            -DCMAKE_CXX_FLAGS="-march=x86-64 -mtune=generic -O3" \
+            -DYUZU_BUILD_PRESET=generic \
             -DENABLE_QT=ON \
             -DENABLE_OPENGL=ON \
             -DENABLE_QT_TRANSLATION=OFF \
@@ -113,15 +121,6 @@ jobs:
       - name: Compile Eden
         run: cmake --build build --parallel "$BUILD_JOBS"
 
-      - name: Install Eden into AppDir
-        run: |
-          rm -rf AppDir
-          mkdir -p AppDir
-          DESTDIR="$PWD/AppDir" cmake --install build --prefix /usr --strip
-          test -x AppDir/usr/bin/eden
-          test -f AppDir/usr/share/applications/dev.eden_emu.eden.desktop
-          test -f AppDir/usr/share/icons/hicolor/scalable/apps/dev.eden_emu.eden.svg
-
       - name: Download Eden legacy AppImage runtime
         run: |
           set -euo pipefail
@@ -136,6 +135,7 @@ jobs:
       - name: Create legacy AppImage
         run: |
           set -euo pipefail
+          rm -rf AppDir
           mkdir -p AppDir
           cd AppDir
           cp ../dist/dev.eden_emu.eden.desktop .
@@ -193,7 +193,7 @@ jobs:
           cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000.AppImage" .
           ./Eden-HD4000.AppImage --appimage-extract >/dev/null
           test -x squashfs-root/AppRun
-          test -x squashfs-root/usr/bin/eden
+          find squashfs-root -type f -name eden -perm -111 -print -quit | grep -q .
           rm -rf squashfs-root
 
       - name: Upload downloadable AppImage
