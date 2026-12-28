@@ -35,8 +35,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             autoconf automake \
-            clang-22 lld-22 gcc-16 g++-16 \
-            desktop-file-utils file git wget xvfb zsync \
+            gcc-16 g++-16 binutils \
+            desktop-file-utils file git wget xvfb \
             glslang-tools libglu1-mesa-dev libgl1-mesa-dev libegl1-mesa-dev \
             libhidapi-dev libpulse-dev libasound2-dev libpipewire-0.3-dev \
             libudev-dev libusb-1.0-0-dev libenet-dev \
@@ -55,20 +55,8 @@ jobs:
             qt6-svg-dev qt6-svg-plugins qt6-image-formats-plugins \
             libxcb-randr0-dev libxcb-shape0-dev libxcb-xfixes0-dev
 
-          clang++-22 --version
           gcc-16 --version
           g++-16 --version
-
-          # Ensure Clang uses GCC 16's matching libstdc++ headers, not GCC 15's.
-          clang++-22 -v --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/16 \
-            -E -x c++ /dev/null -o /dev/null 2> "$RUNNER_TEMP/clang-gcc-toolchain.txt"
-          grep -F "Selected GCC installation: /usr/lib/gcc/x86_64-linux-gnu/16" \
-            "$RUNNER_TEMP/clang-gcc-toolchain.txt"
-
-          # Reproduce the <format>/<thread> include combination that failed before.
-          printf '#include <format>\n#include <thread>\nint main() {}\n' \
-            | clang++-22 --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/16 \
-                -std=c++23 -x c++ -fsyntax-only -
           ninja --version
 
       - name: Install CMake 4.5.2
@@ -194,6 +182,17 @@ jobs:
           ./Eden-HD4000.AppImage --appimage-extract >/dev/null
           test -x squashfs-root/AppRun
           find squashfs-root -type f -name eden -perm -111 -print -quit | grep -q .
+          # Reject any bundled ELF that advertises a newer minimum x86-64 ISA.
+          if readelf -n Eden-HD4000.AppImage 2>/dev/null | grep -Eq 'x86-64-v[234]'; then
+            echo "AppImage runtime requires x86-64-v2 or newer; refusing artifact"
+            exit 1
+          fi
+          while IFS= read -r -d '' elf; do
+            if readelf -n "$elf" 2>/dev/null | grep -Eq 'x86-64-v[234]'; then
+              echo "Unsupported ISA requirement found in: $elf"
+              exit 1
+            fi
+          done < <(find squashfs-root -type f -print0)
           rm -rf squashfs-root
 
       - name: Upload downloadable AppImage
