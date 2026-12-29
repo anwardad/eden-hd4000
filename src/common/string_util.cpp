@@ -9,6 +9,7 @@ module;
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
 #include <codecvt>
 #include <locale>
 #include <vector>
