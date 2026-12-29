@@ -125,6 +125,9 @@ jobs:
           clang++-19 --version
           gcc-13 --version
           g++-13 --version
+          # Vulkan headers and utility libraries are a dependent pair in
+          # CPMUtil. Ubuntu's system packages are only partially discoverable,
+          # so use Eden's pinned bundled versions for both to avoid a mismatch.
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
             -DCMAKE_C_COMPILER="$CC" \
@@ -141,9 +144,6 @@ jobs:
             -DENABLE_UPDATE_CHECKER=OFF \
             -DENABLE_WERROR=OFF \
             -DYUZU_LEGACY=ON \
-            # Vulkan headers and utility libraries are a dependent pair in \
-            # CPMUtil. Ubuntu's packages expose only one usable system \
-            # candidate here, so force both to Eden's pinned bundled sources. \
             -DVulkanHeaders_FORCE_BUNDLED=ON \
             -DVulkanUtilityLibraries_FORCE_BUNDLED=ON \
             -DYUZU_TESTS=OFF \
