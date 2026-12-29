@@ -149,7 +149,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build
-          key: eden-hd4000-build-legacy-u2404-${{ runner.os }}-${{ github.sha }}
+          key: eden-hd4000-build-legacy-u2604-clang22-${{ runner.os }}-${{ github.sha }}
 
       - name: Download Eden's prebuilt baseline Sharun and uruntime
         run: |
