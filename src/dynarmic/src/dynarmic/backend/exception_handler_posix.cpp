@@ -8,6 +8,8 @@
 
 #include <signal.h>
 
+#include <cstdio>
+
 #include <algorithm>
 #include <bit>
 #include <cstring>
