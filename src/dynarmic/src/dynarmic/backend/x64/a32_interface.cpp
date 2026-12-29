@@ -11,7 +11,6 @@
 #include <mutex>
 
 #include <boost/icl/interval_set.hpp>
-#include <format>
 #include "common/assert.h"
 #include <bit>
 #include "dynarmic/common/llvm_disassemble.h"
