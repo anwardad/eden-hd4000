@@ -133,11 +133,11 @@ std::string UTF16ToUTF8(std::u16string_view input) {
     std::string result;
     result.reserve(input.size() * 4);
     for (size_t i = 0; i < input.size(); ++i) {
-        uint32_t code = input[i];
+        std::uint32_t code = input[i];
         // Handle surrogate pairs
         if (code >= 0xD800 && code <= 0xDBFF) {
             if (i + 1 < input.size()) {
-                uint32_t low = input[i + 1];
+                std::uint32_t low = input[i + 1];
                 if (low >= 0xDC00 && low <= 0xDFFF) {
                     code = ((code - 0xD800) << 10) + (low - 0xDC00) + 0x10000;
                     ++i;
@@ -167,7 +167,7 @@ std::u16string UTF8ToUTF16(std::string_view input) {
     std::u16string result;
     result.reserve(input.size() * 2);
     for (size_t i = 0; i < input.size(); ) {
-        uint32_t code = 0;
+        std::uint32_t code = 0;
         unsigned char c = input[i];
         size_t len = 0;
         if ((c & 0x80) == 0) {
@@ -211,7 +211,7 @@ std::u32string UTF8ToUTF32(std::string_view input) {
     std::u32string result;
     result.reserve(input.size());
     for (size_t i = 0; i < input.size(); ) {
-        uint32_t code = 0;
+        std::uint32_t code = 0;
         unsigned char c = input[i];
         size_t len = 0;
         if ((c & 0x80) == 0) {
