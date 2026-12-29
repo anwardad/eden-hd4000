@@ -36,7 +36,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             autoconf automake \
-            clang-19 lld-19 gcc-13 g++-13 binutils \
+            clang-19 clang-tools-19 lld-19 gcc-13 g++-13 binutils \
             desktop-file-utils file git wget xvfb patchelf strace which musl-tools qemu-user \
             glslang-tools libglu1-mesa-dev libgl1-mesa-dev libegl1-mesa-dev \
             libhidapi-dev libpulse-dev libasound2-dev libpipewire-0.3-dev \
@@ -58,6 +58,8 @@ jobs:
 
           clang-19 --version
           clang++-19 --version
+          command -v clang-scan-deps-19
+          clang-scan-deps-19 --version
           gcc-13 --version
           g++-13 --version
           ninja --version
@@ -142,6 +144,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
             -DCMAKE_C_COMPILER="$CC" \
             -DCMAKE_CXX_COMPILER="$CXX" \
+            -DCMAKE_CXX_COMPILER_CLANG_SCAN_DEPS=/usr/bin/clang-scan-deps-19 \
             -DCMAKE_C_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13 -march=x86-64 -mtune=generic -O3" \
             -DCMAKE_CXX_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13 -march=x86-64 -mtune=generic -O3" \
             -DYUZU_BUILD_PRESET=generic \
@@ -172,6 +175,7 @@ jobs:
       # Save immediately after the expensive compile. A later packaging or
       # verification failure must not discard the compiled objects.
       - name: Save compiled Eden build
+        if: always()
         uses: actions/cache/save@v4
         with:
           path: build
