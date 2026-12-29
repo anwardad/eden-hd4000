@@ -36,7 +36,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             autoconf automake \
-            clang-18 lld-18 gcc-13 g++-13 binutils \
+            clang-19 lld-19 gcc-13 g++-13 binutils \
             desktop-file-utils file git wget xvfb patchelf strace which musl-tools qemu-user \
             glslang-tools libglu1-mesa-dev libgl1-mesa-dev libegl1-mesa-dev \
             libhidapi-dev libpulse-dev libasound2-dev libpipewire-0.3-dev \
@@ -56,8 +56,8 @@ jobs:
             qt6-svg-dev qt6-image-formats-plugins qt6-qpa-plugins \
             libxcb-randr0-dev libxcb-shape0-dev libxcb-xfixes0-dev
 
-          clang-18 --version
-          clang++-18 --version
+          clang-19 --version
+          clang++-19 --version
           gcc-13 --version
           g++-13 --version
           ninja --version
@@ -91,9 +91,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build
-          key: eden-hd4000-build-legacy-u2404-clang18-${{ runner.os }}-${{ github.sha }}
+          key: eden-hd4000-build-legacy-u2404-clang19-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
-            eden-hd4000-build-legacy-u2404-clang18-${{ runner.os }}-
+            eden-hd4000-build-legacy-u2404-clang19-${{ runner.os }}-
 
       - name: Configure upstream legacy x86-64 build
         run: |
@@ -117,12 +117,12 @@ jobs:
           # downloads and existing object files, but regenerate CMake metadata.
           rm -f build/CMakeCache.txt build/build.ninja build/cmake_install.cmake
           rm -rf build/CMakeFiles
-          export CC="$(command -v clang-18)"
-          export CXX="$(command -v clang++-18)"
+          export CC="$(command -v clang-19)"
+          export CXX="$(command -v clang++-19)"
           echo "Selected C compiler: $CC"
           echo "Selected C++ compiler: $CXX"
-          clang-18 --version
-          clang++-18 --version
+          clang-19 --version
+          clang++-19 --version
           gcc-13 --version
           g++-13 --version
           cmake -S . -B build -G Ninja \
@@ -159,7 +159,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build
-          key: eden-hd4000-build-legacy-u2404-clang18-${{ runner.os }}-${{ github.sha }}
+          key: eden-hd4000-build-legacy-u2404-clang19-${{ runner.os }}-${{ github.sha }}
 
       - name: Download Eden's prebuilt baseline Sharun and uruntime
         run: |
@@ -287,7 +287,7 @@ jobs:
             echo "CPU target: Eden legacy generic x86-64 (SSE2 baseline; no AVX/AVX2/FMA/BMI/F16C/AVX-512)"
             echo "GPU compatibility: YUZU_LEGACY=ON plus HD4000 Vulkan compatibility patches"
             echo "Packaging: upstream Eden package.sh with prebuilt Sharun AIO"
-            clang++-18 --version | head -n 1
+            clang++-19 --version | head -n 1
             cmake --version | head -n 1
           } > artifacts/build-info.txt
 
