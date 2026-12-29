@@ -7,6 +7,7 @@
 module;
 
 #include <type_traits>
+#include <stdint.h>
 #include <format>
 
 export module common.types:address;
