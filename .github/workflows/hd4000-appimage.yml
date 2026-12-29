@@ -50,10 +50,10 @@ jobs:
             libavcodec-dev libavfilter-dev libavformat-dev libavutil-dev \
             libavdevice-dev libswscale-dev libswresample-dev \
             libva-dev libvdpau-dev libopus-dev \
-            libsdl3-dev libvulkan-dev vulkan-utility-libraries-dev \
+            libvulkan-dev vulkan-utility-libraries-dev \
             spirv-headers ninja-build nasm pkg-config \
             qt6-base-dev qt6-base-private-dev qt6-charts-dev qt6-tools-dev \
-            qt6-svg-dev qt6-svg-plugins qt6-image-formats-plugins \
+            qt6-svg-dev qt6-image-formats-plugins qt6-qpa-plugins \
             libxcb-randr0-dev libxcb-shape0-dev libxcb-xfixes0-dev
 
           gcc-13 --version
@@ -133,8 +133,6 @@ jobs:
             -DYUZU_USE_QT_MULTIMEDIA=OFF \
             -DYUZU_USE_QT_WEB_ENGINE=OFF \
             -DYUZU_USE_BUNDLED_QT=OFF \
-            -DYUZU_USE_BUNDLED_SDL2=OFF \
-            -DYUZU_USE_EXTERNAL_SDL2=ON \
             -DUSE_DISCORD_PRESENCE=OFF
 
       - name: Compile Eden
