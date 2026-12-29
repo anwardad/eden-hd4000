@@ -156,11 +156,41 @@ jobs:
           cp ../dist/dev.eden_emu.eden.svg .
           ln -sf ./dev.eden_emu.eden.svg ./.DirIcon
 
-          # Use the same library root as Eden's upstream package.sh.
+          # Ubuntu's Qt libraries and Qt plugin directory do not always
+          # share the same root. In particular, /usr/lib/qt6 can exist while
+          # the actual plugins are under /usr/lib/x86_64-linux-gnu/qt6/plugins.
+          # Discover the plugin directory independently instead of assuming
+          # that the first existing qt6 directory contains plugins.
           LIBDIR="/usr/lib"
-          if [ ! -d "$LIBDIR/qt6" ]; then LIBDIR="/usr/lib64"; fi
-          if [ ! -d "$LIBDIR/qt6" ]; then LIBDIR="/usr/lib/x86_64-linux-gnu"; fi
-          test -d "$LIBDIR/qt6/plugins"
+          if [ ! -d "$LIBDIR" ]; then LIBDIR="/usr/lib64"; fi
+
+          QT_PLUGIN_DIR=""
+          for candidate in \
+            /usr/lib/qt6/plugins \
+            /usr/lib/x86_64-linux-gnu/qt6/plugins \
+            /usr/lib64/qt6/plugins \
+            /usr/lib/*/qt6/plugins; do
+            if [ -d "$candidate" ]; then
+              QT_PLUGIN_DIR="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$QT_PLUGIN_DIR" ] && command -v qmake6 >/dev/null 2>&1; then
+            candidate="$(qmake6 -query QT_INSTALL_PLUGINS 2>/dev/null || true)"
+            if [ -n "$candidate" ] && [ -d "$candidate" ]; then
+              QT_PLUGIN_DIR="$candidate"
+            fi
+          fi
+
+          if [ -z "$QT_PLUGIN_DIR" ]; then
+            echo "Qt plugin directory not found. Installed Qt package paths:"
+            dpkg -L qt6-base-dev qt6-base-dev-tools qt6-base-plugins 2>/dev/null | grep -E '/qt6/plugins/?$|/qt6/plugins/' | head -n 80 || true
+            find /usr -type d -path '*/qt6/plugins' -print 2>/dev/null || true
+            exit 1
+          fi
+
+          echo "Using Qt plugin directory: $QT_PLUGIN_DIR"
           test -x ../sharun-aio
           test -x ../build/bin/eden
 
@@ -178,16 +208,16 @@ jobs:
             "$LIBDIR"/libXss.so*
             "$LIBDIR"/libdecor-0.so*
             "$LIBDIR"/libgamemode.so*
-            "$LIBDIR"/qt6/plugins/audio/*
-            "$LIBDIR"/qt6/plugins/bearer/*
-            "$LIBDIR"/qt6/plugins/imageformats/*
-            "$LIBDIR"/qt6/plugins/iconengines/*
-            "$LIBDIR"/qt6/plugins/platforms/*
-            "$LIBDIR"/qt6/plugins/platformthemes/*
-            "$LIBDIR"/qt6/plugins/platforminputcontexts/*
-            "$LIBDIR"/qt6/plugins/styles/*
-            "$LIBDIR"/qt6/plugins/xcbglintegrations/*
-            "$LIBDIR"/qt6/plugins/wayland-*/*
+            "$QT_PLUGIN_DIR"/audio/*
+            "$QT_PLUGIN_DIR"/bearer/*
+            "$QT_PLUGIN_DIR"/imageformats/*
+            "$QT_PLUGIN_DIR"/iconengines/*
+            "$QT_PLUGIN_DIR"/platforms/*
+            "$QT_PLUGIN_DIR"/platformthemes/*
+            "$QT_PLUGIN_DIR"/platforminputcontexts/*
+            "$QT_PLUGIN_DIR"/styles/*
+            "$QT_PLUGIN_DIR"/xcbglintegrations/*
+            "$QT_PLUGIN_DIR"/wayland-*/*
             "$LIBDIR"/pulseaudio/*
             "$LIBDIR"/pipewire-0.3/*
             "$LIBDIR"/spa-0.2/*/*
