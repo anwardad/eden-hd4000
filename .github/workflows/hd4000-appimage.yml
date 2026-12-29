@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build-appimage:
     name: Build legacy x86-64 AppImage
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
 
     env:
@@ -36,7 +36,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             autoconf automake \
-            clang-22 lld-22 gcc-16 g++-16 binutils \
+            gcc-13 g++-13 lld binutils \
             desktop-file-utils file git wget xvfb patchelf strace which musl-tools qemu-user \
             glslang-tools libglu1-mesa-dev libgl1-mesa-dev libegl1-mesa-dev \
             libhidapi-dev libpulse-dev libasound2-dev libpipewire-0.3-dev \
@@ -56,9 +56,8 @@ jobs:
             qt6-svg-dev qt6-svg-plugins qt6-image-formats-plugins \
             libxcb-randr0-dev libxcb-shape0-dev libxcb-xfixes0-dev
 
-          clang-22 --version
-          clang++-22 --version
-          gcc-16 --version
+          gcc-13 --version
+          g++-13 --version
           ninja --version
 
       - name: Install CMake 4.5.2
@@ -90,30 +89,37 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build
-          key: eden-hd4000-build-${{ runner.os }}-${{ github.sha }}
+          key: eden-hd4000-build-legacy-u2404-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
-            eden-hd4000-build-${{ runner.os }}-
+            eden-hd4000-build-legacy-u2404-${{ runner.os }}-
 
-      - name: Configure legacy x86-64 build
+      - name: Configure upstream legacy x86-64 build
         run: |
-          # Build for Intel Ivy Bridge: AVX1 is allowed; newer ISA extensions are not.
-          # Use the custom preset so Eden does not append its generic -march flag.
-          flags=(-march=ivybridge -mtune=ivybridge -mno-avx2 -mno-fma -mno-bmi -mno-bmi2 -mno-f16c -mno-avx512f)
-          macros="$(printf '' | clang-22 "${flags[@]}" -x c -dM -E -)"
-          grep -q '^#define __AVX__ 1$' <<<"$macros"
-          if grep -Eq '^#define __(AVX2|FMA|BMI|BMI2|F16C|AVX512F)__' <<<"$macros"; then
-            echo "Compiler target unexpectedly enables an unsupported ISA extension."
-            grep -E '^#define __(AVX2|FMA|BMI|BMI2|F16C|AVX512F)__' <<<"$macros"
+          set -euo pipefail
+          # Match Eden's own .ci/linux/build.sh legacy target. This is the
+          # generic x86-64 baseline used for CPUs older than 2013; it does not
+          # enable AVX, AVX2, FMA, BMI, or F16C.
+          flags=(-march=x86-64 -mtune=generic -O3)
+          macros="$(printf '' | gcc-13 "${flags[@]}" -x c -dM -E -)"
+          grep -q '^#define __SSE2__ 1$' <<<"$macros"
+          if grep -Eq '^#define __(AVX|AVX2|FMA|BMI|BMI2|F16C|AVX512F)__' <<<"$macros"; then
+            echo "Compiler unexpectedly enables an ISA newer than Eden's legacy baseline."
+            grep -E '^#define __(AVX|AVX2|FMA|BMI|BMI2|F16C|AVX512F)__' <<<"$macros"
             exit 1
           fi
-          echo "Verified compiler target: Ivy Bridge AVX1 only."
+          echo "Verified Eden legacy target: generic x86-64 (SSE2 baseline, no AVX)."
+          gcc-13 --version
+          g++-13 --version
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
-            -DCMAKE_C_COMPILER=clang-22 \
-            -DCMAKE_CXX_COMPILER=clang++-22 \
-            -DCMAKE_C_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/16 -march=ivybridge -mtune=ivybridge -mno-avx2 -mno-fma -mno-bmi -mno-bmi2 -mno-f16c -mno-avx512f -O3" \
-            -DCMAKE_CXX_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/16 -march=ivybridge -mtune=ivybridge -mno-avx2 -mno-fma -mno-bmi -mno-bmi2 -mno-f16c -mno-avx512f -O3" \
-            -DYUZU_BUILD_PRESET=custom \
+            -DCMAKE_C_COMPILER=gcc-13 \
+            -DCMAKE_CXX_COMPILER=g++-13 \
+            -DCMAKE_C_FLAGS="-march=x86-64 -mtune=generic -O3" \
+            -DCMAKE_CXX_FLAGS="-march=x86-64 -mtune=generic -O3" \
+            -DYUZU_BUILD_PRESET=generic \
+            -DYUZU_USE_FASTER_LD=ON \
+            -DYUZU_ENABLE_LTO=ON \
+            -DDYNARMIC_ENABLE_LTO=ON \
             -DENABLE_QT=ON \
             -DENABLE_OPENGL=ON \
             -DENABLE_QT_TRANSLATION=OFF \
@@ -126,6 +132,9 @@ jobs:
             -DYUZU_ROOM_STANDALONE=OFF \
             -DYUZU_USE_QT_MULTIMEDIA=OFF \
             -DYUZU_USE_QT_WEB_ENGINE=OFF \
+            -DYUZU_USE_BUNDLED_QT=OFF \
+            -DYUZU_USE_BUNDLED_SDL2=OFF \
+            -DYUZU_USE_EXTERNAL_SDL2=ON \
             -DUSE_DISCORD_PRESENCE=OFF
 
       - name: Compile Eden
@@ -137,7 +146,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build
-          key: eden-hd4000-build-${{ runner.os }}-${{ github.sha }}
+          key: eden-hd4000-build-legacy-u2404-${{ runner.os }}-${{ github.sha }}
 
       - name: Download Eden's prebuilt baseline Sharun and uruntime
         run: |
@@ -262,10 +271,10 @@ jobs:
             echo "Repository: ${{ github.repository }}"
             echo "Branch: ${{ github.ref_name }}"
             echo "Commit: ${{ github.sha }}"
-            echo "CPU target: Intel Ivy Bridge x86-64 (AVX1; no AVX2/FMA/BMI/F16C/AVX-512)"
+            echo "CPU target: Eden legacy generic x86-64 (SSE2 baseline; no AVX/AVX2/FMA/BMI/F16C/AVX-512)"
             echo "GPU compatibility: YUZU_LEGACY=ON plus HD4000 Vulkan compatibility patches"
             echo "Packaging: upstream Eden package.sh with prebuilt Sharun AIO"
-            clang++-22 --version | head -n 1
+            g++-13 --version | head -n 1
             cmake --version | head -n 1
           } > artifacts/build-info.txt
 
@@ -311,6 +320,29 @@ jobs:
 
           echo "AppImage structure and baseline x86-64 ISA checks passed."
           rm -rf squashfs-root
+
+      - name: Smoke-test AppImage startup
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd "$RUNNER_TEMP"
+          cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000.AppImage" .
+          set +e
+          timeout --signal=TERM --kill-after=5s 20s xvfb-run -a env \
+            LIBGL_ALWAYS_SOFTWARE=1 \
+            QT_LOGGING_RULES='*.debug=false' \
+            ./Eden-HD4000.AppImage > eden-smoke.log 2>&1
+          rc=$?
+          set -e
+          cat eden-smoke.log
+          # A GUI emulator is expected to remain open. Timeout means it
+          # successfully stayed alive for the smoke-test window.
+          if [ "$rc" -eq 0 ] || [ "$rc" -eq 124 ] || [ "$rc" -eq 143 ]; then
+            echo "AppImage startup smoke test passed (exit $rc)."
+          else
+            echo "AppImage failed during startup (exit $rc)."
+            exit "$rc"
+          fi
 
       - name: Upload downloadable AppImage
         uses: actions/upload-artifact@v4
