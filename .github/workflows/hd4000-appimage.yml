@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build-appimage:
     name: Build legacy x86-64 AppImage
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
 
     env:
@@ -36,7 +36,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             autoconf automake \
-            clang-22 lld-22 gcc-16 g++-16 binutils \
+            clang-18 lld-18 gcc-13 g++-13 binutils \
             desktop-file-utils file git wget xvfb patchelf strace which musl-tools qemu-user \
             glslang-tools libglu1-mesa-dev libgl1-mesa-dev libegl1-mesa-dev \
             libhidapi-dev libpulse-dev libasound2-dev libpipewire-0.3-dev \
@@ -56,10 +56,10 @@ jobs:
             qt6-svg-dev qt6-image-formats-plugins qt6-qpa-plugins \
             libxcb-randr0-dev libxcb-shape0-dev libxcb-xfixes0-dev
 
-          clang-22 --version
-          clang++-22 --version
-          gcc-16 --version
-          g++-16 --version
+          clang-18 --version
+          clang++-18 --version
+          gcc-13 --version
+          g++-13 --version
           ninja --version
 
       - name: Install CMake 4.5.2
@@ -91,9 +91,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build
-          key: eden-hd4000-build-legacy-u2604-clang22-${{ runner.os }}-${{ github.sha }}
+          key: eden-hd4000-build-legacy-u2404-clang18-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
-            eden-hd4000-build-legacy-u2604-clang22-${{ runner.os }}-
+            eden-hd4000-build-legacy-u2404-clang18-${{ runner.os }}-
             eden-hd4000-build-${{ runner.os }}-
 
       - name: Configure upstream legacy x86-64 build
@@ -103,7 +103,7 @@ jobs:
           # generic x86-64 baseline used for CPUs older than 2013; it does not
           # enable AVX, AVX2, FMA, BMI, or F16C.
           flags=(-march=x86-64 -mtune=generic -O3)
-          macros="$(printf '' | gcc-16 "${flags[@]}" -x c -dM -E -)"
+          macros="$(printf '' | gcc-13 "${flags[@]}" -x c -dM -E -)"
           grep -q '^#define __SSE2__ 1$' <<<"$macros"
           if grep -Eq '^#define __(AVX|AVX2|FMA|BMI|BMI2|F16C|AVX512F)__' <<<"$macros"; then
             echo "Compiler unexpectedly enables an ISA newer than Eden's legacy baseline."
@@ -111,16 +111,16 @@ jobs:
             exit 1
           fi
           echo "Verified Eden legacy target: generic x86-64 (SSE2 baseline, no AVX)."
-          clang-22 --version
-          clang++-22 --version
-          gcc-16 --version
-          g++-16 --version
+          clang-18 --version
+          clang++-18 --version
+          gcc-13 --version
+          g++-13 --version
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
-            -DCMAKE_C_COMPILER=clang-22 \
-            -DCMAKE_CXX_COMPILER=clang++-22 \
-            -DCMAKE_C_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/16 -march=x86-64 -mtune=generic -O3" \
-            -DCMAKE_CXX_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/16 -march=x86-64 -mtune=generic -O3" \
+            -DCMAKE_C_COMPILER=clang-18 \
+            -DCMAKE_CXX_COMPILER=clang++-18 \
+            -DCMAKE_C_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13 -march=x86-64 -mtune=generic -O3" \
+            -DCMAKE_CXX_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13 -march=x86-64 -mtune=generic -O3" \
             -DYUZU_BUILD_PRESET=generic \
             -DYUZU_USE_FASTER_LD=ON \
             -DYUZU_ENABLE_LTO=ON \
@@ -149,7 +149,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build
-          key: eden-hd4000-build-legacy-u2604-clang22-${{ runner.os }}-${{ github.sha }}
+          key: eden-hd4000-build-legacy-u2404-clang18-${{ runner.os }}-${{ github.sha }}
 
       - name: Download Eden's prebuilt baseline Sharun and uruntime
         run: |
@@ -277,7 +277,7 @@ jobs:
             echo "CPU target: Eden legacy generic x86-64 (SSE2 baseline; no AVX/AVX2/FMA/BMI/F16C/AVX-512)"
             echo "GPU compatibility: YUZU_LEGACY=ON plus HD4000 Vulkan compatibility patches"
             echo "Packaging: upstream Eden package.sh with prebuilt Sharun AIO"
-            clang++-22 --version | head -n 1
+            clang++-18 --version | head -n 1
             cmake --version | head -n 1
           } > artifacts/build-info.txt
 
