@@ -8,17 +8,14 @@
 
 #include "dynarmic/backend/x64/verbose_debugging_output.h"
 
-#include <iterator>
-
-#include <format>
-#include <print>
+#include <cstdio>
 
 #include "dynarmic/backend/x64/hostloc.h"
 
 namespace Dynarmic::Backend::X64 {
 
 void PrintVerboseDebuggingOutputLine(RegisterData& reg_data, HostLoc hostloc, size_t inst_index, size_t bitsize) {
-    std::print("dynarmic debug: %{:05} = ", inst_index);
+    std::printf("dynarmic debug: %05zu = ", inst_index);
 
     Vector value = [&]() -> Vector {
         if (HostLocIsGPR(hostloc)) {
@@ -28,33 +25,33 @@ void PrintVerboseDebuggingOutputLine(RegisterData& reg_data, HostLoc hostloc, si
         } else if (HostLocIsSpill(hostloc)) {
             return (*reg_data.spill)[size_t(hostloc) - size_t(HostLoc::FirstSpill)];
         } else {
-            std::print("invalid hostloc! ");
+            std::printf("invalid hostloc! ");
             return {0, 0};
         }
     }();
 
     switch (bitsize) {
     case 8:
-        std::print("{:02x}", value[0] & 0xff);
+        std::printf("%02llx", static_cast<unsigned long long>(value[0] & 0xff));
         break;
     case 16:
-        std::print("{:04x}", value[0] & 0xffff);
+        std::printf("%04llx", static_cast<unsigned long long>(value[0] & 0xffff));
         break;
     case 32:
-        std::print("{:08x}", value[0] & 0xffffffff);
+        std::printf("%08llx", static_cast<unsigned long long>(value[0] & 0xffffffff));
         break;
     case 64:
-        std::print("{:016x}", value[0]);
+        std::printf("%016llx", static_cast<unsigned long long>(value[0]));
         break;
     case 128:
-        std::print("{:016x}{:016x}", value[1], value[0]);
+        std::printf("%016llx%016llx", static_cast<unsigned long long>(value[1]), static_cast<unsigned long long>(value[0]));
         break;
     default:
-        std::print("invalid bitsize!");
+        std::printf("invalid bitsize!");
         break;
     }
 
-    std::print("\n");
+    std::putchar('\n');
 }
 
 }  // namespace Dynarmic::Backend::X64
