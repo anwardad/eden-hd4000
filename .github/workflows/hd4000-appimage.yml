@@ -146,7 +146,7 @@ jobs:
             -DCMAKE_CXX_COMPILER="$CXX" \
             -DCMAKE_CXX_COMPILER_CLANG_SCAN_DEPS=/usr/bin/clang-scan-deps-19 \
             -DCMAKE_C_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13 -march=x86-64 -mtune=generic -O3" \
-            -DCMAKE_CXX_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13 -march=x86-64 -mtune=generic -O3 -DBOOST_UNORDERED_DISABLE_SSE2" \
+            -DCMAKE_CXX_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13 -march=x86-64 -mtune=generic -O3" \
             -DYUZU_BUILD_PRESET=generic \
             -DYUZU_USE_FASTER_LD=ON \
             -DYUZU_ENABLE_LTO=ON \
