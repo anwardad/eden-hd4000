@@ -44,7 +44,7 @@ jobs:
             libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
             libxcb-xinerama0 libxcb-xkb1 libxcb-cursor-dev libxkbcommon-dev \
             libxkbcommon-x11-dev libx11-dev libx11-xcb-dev libxext-dev \
-            libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxss-dev \
+            libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxss-dev libxtst-dev \
             libxbyak-dev libboost-dev libboost-fiber-dev libboost-context-dev \
             liblz4-dev libzstd-dev libssl-dev zlib1g-dev \
             libavcodec-dev libavfilter-dev libavformat-dev libavutil-dev \
