@@ -8,6 +8,7 @@ module;
 #include <format>
 #include <fstream>
 #include <filesystem>
+#include <vector>
 
 module common.fs;
 
