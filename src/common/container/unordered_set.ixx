@@ -3,7 +3,7 @@
 
 module;
 
-#include <boost/unordered/unordered_flat_set.hpp>
+#include <boost/unordered/unordered_set.hpp>
 
 export module common.container:set;
 
@@ -11,6 +11,6 @@ export namespace Common {
 
 template <class Key, class Hash = std::hash<Key>, class Pred = std::equal_to<Key>,
           class Allocator = std::allocator<Key>>
-using unordered_set = boost::unordered::unordered_flat_set<Key, Hash, Pred, Allocator>;
+using unordered_set = boost::unordered::unordered_set<Key, Hash, Pred, Allocator>;
 
 }
