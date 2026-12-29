@@ -94,7 +94,6 @@ jobs:
           key: eden-hd4000-build-legacy-u2404-clang18-${{ runner.os }}-${{ github.sha }}
           restore-keys: |
             eden-hd4000-build-legacy-u2404-clang18-${{ runner.os }}-
-            eden-hd4000-build-${{ runner.os }}-
 
       - name: Configure upstream legacy x86-64 build
         run: |
@@ -111,14 +110,25 @@ jobs:
             exit 1
           fi
           echo "Verified Eden legacy target: generic x86-64 (SSE2 baseline, no AVX)."
+
+          # The broad historical cache can contain a CMakeCache.txt pointing
+          # at clang-22 from the Ubuntu 26.04 build. Never reuse that compiler
+          # identity on this Ubuntu 24.04 / Clang 18 build. Keep cached source
+          # downloads and existing object files, but regenerate CMake metadata.
+          rm -f build/CMakeCache.txt build/build.ninja build/cmake_install.cmake
+          rm -rf build/CMakeFiles
+          export CC="$(command -v clang-18)"
+          export CXX="$(command -v clang++-18)"
+          echo "Selected C compiler: $CC"
+          echo "Selected C++ compiler: $CXX"
           clang-18 --version
           clang++-18 --version
           gcc-13 --version
           g++-13 --version
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
-            -DCMAKE_C_COMPILER=clang-18 \
-            -DCMAKE_CXX_COMPILER=clang++-18 \
+            -DCMAKE_C_COMPILER="$CC" \
+            -DCMAKE_CXX_COMPILER="$CXX" \
             -DCMAKE_C_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13 -march=x86-64 -mtune=generic -O3" \
             -DCMAKE_CXX_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13 -march=x86-64 -mtune=generic -O3" \
             -DYUZU_BUILD_PRESET=generic \
