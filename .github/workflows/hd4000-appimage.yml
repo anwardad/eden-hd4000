@@ -163,6 +163,7 @@ jobs:
             -DYUZU_USE_QT_MULTIMEDIA=OFF \
             -DYUZU_USE_QT_WEB_ENGINE=OFF \
             -DYUZU_USE_BUNDLED_QT=OFF \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT" \
             -DUSE_DISCORD_PRESENCE=OFF
 
       - name: Compile Eden
@@ -212,6 +213,7 @@ jobs:
 
           QT_PLUGIN_DIR=""
           for candidate in \
+            "$QT_ROOT/plugins" \
             /usr/lib/qt6/plugins \
             /usr/lib/x86_64-linux-gnu/qt6/plugins \
             /usr/lib64/qt6/plugins \
