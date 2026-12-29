@@ -67,7 +67,7 @@ jobs:
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/aqt-venv"
           "$RUNNER_TEMP/aqt-venv/bin/pip" install --disable-pip-version-check aqtinstall
-          "$RUNNER_TEMP/aqt-venv/bin/aqt" install-qt linux desktop 6.8.3 linux_gcc_64 -m qtcharts qtimageformats
+          "$RUNNER_TEMP/aqt-venv/bin/aqt" install-qt --outputdir "$RUNNER_TEMP/Qt" linux desktop 6.8.3 linux_gcc_64 -m qtcharts qtimageformats
           echo "QT_ROOT=$RUNNER_TEMP/Qt/6.8.3/gcc_64" >> "$GITHUB_ENV"
           test -f "$RUNNER_TEMP/Qt/6.8.3/gcc_64/lib/cmake/Qt6/Qt6Config.cmake"
           "$RUNNER_TEMP/Qt/6.8.3/gcc_64/bin/qtpaths6" --query QT_VERSION
