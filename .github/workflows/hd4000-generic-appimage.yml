@@ -244,8 +244,8 @@ jobs:
             -i ./AppDir -o Eden-HD4000-generic.AppImage
           mkdir -p artifacts
           cp Eden-HD4000-legacy.AppImage artifacts/Eden-HD4000-Generic-x86-64.AppImage
-          chmod +x artifacts/Eden-HD4000.AppImage
-          sha256sum artifacts/Eden-HD4000.AppImage > artifacts/Eden-HD4000-Generic-x86-64.AppImage.sha256
+          chmod +x artifacts/Eden-HD4000-Generic-x86-64.AppImage
+          sha256sum artifacts/Eden-HD4000-Generic-x86-64.AppImage > artifacts/Eden-HD4000-Generic-x86-64.AppImage.sha256
           {
             echo "Repository: ${{ github.repository }}"
             echo "Branch: ${{ github.ref_name }}"
@@ -262,8 +262,8 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000.AppImage" .
-          ./Eden-HD4000.AppImage --appimage-extract >/dev/null
+          cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000-Generic-x86-64.AppImage" .
+          ./Eden-HD4000-Generic-x86-64.AppImage --appimage-extract >/dev/null
           test -x squashfs-root/AppRun
           eden_bin="$(find -L squashfs-root -type f -name eden -perm -111 -print -quit)"
           if [ -z "$eden_bin" ]; then
@@ -284,7 +284,7 @@ jobs:
               return 1
             fi
           }
-          check_isa Eden-HD4000.AppImage
+          check_isa Eden-HD4000-Generic-x86-64.AppImage
           while IFS= read -r -d '' elf; do
             if file -b "$elf" | grep -q '^ELF'; then
               check_isa "$elf"
@@ -298,12 +298,12 @@ jobs:
         run: |
           set -uo pipefail
           cd "$RUNNER_TEMP"
-          cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000.AppImage" .
+          cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000-Generic-x86-64.AppImage" .
           set +e
           timeout --signal=TERM --kill-after=5s 20s xvfb-run -a env \
             LIBGL_ALWAYS_SOFTWARE=1 \
             QT_LOGGING_RULES='*.debug=false' \
-            ./Eden-HD4000.AppImage > eden-smoke.log 2>&1
+            ./Eden-HD4000-Generic-x86-64.AppImage > eden-smoke.log 2>&1
           rc=$?
           set -e
           cat eden-smoke.log
