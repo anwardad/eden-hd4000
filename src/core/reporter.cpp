@@ -209,10 +209,11 @@ ProcessorStateData GetProcessorStateData(const std::string& architecture, u64 en
 
     std::optional<std::vector<std::string>> backtrace_out;
     if (backtrace.has_value()) {
-        backtrace_out = (*backtrace) | std::ranges::views::transform([](u64 entry) {
-                            return std::format("{:016X}", entry);
-                        }) |
-                        std::ranges::to<std::vector<std::string>>();
+        backtrace_out.emplace();
+        backtrace_out->reserve(backtrace->size());
+        for (const u64 entry : *backtrace) {
+            backtrace_out->push_back(std::format("{:016X}", entry));
+        }
     }
 
     return {
@@ -386,16 +387,15 @@ void Reporter::SaveUnimplementedAppletReport(
         },
     };
 
-    out.applet_normal_data = normal_channel | std::ranges::views::transform([](const auto& data) {
-                                 return Common::HexToString(data);
-                             }) |
-                             std::ranges::to<std::vector<std::string>>();
+    out.applet_normal_data.reserve(normal_channel.size());
+    for (const auto& data : normal_channel) {
+        out.applet_normal_data.push_back(Common::HexToString(data));
+    }
 
-    out.applet_interactive_data =
-        interactive_channel | std::ranges::views::transform([](const auto& data) {
-            return Common::HexToString(data);
-        }) |
-        std::ranges::to<std::vector<std::string>>();
+    out.applet_interactive_data.reserve(interactive_channel.size());
+    for (const auto& data : interactive_channel) {
+        out.applet_interactive_data.push_back(Common::HexToString(data));
+    }
 
     SaveToFile(out, GetPath("unimpl_applet_report", title_id, timestamp));
 }
@@ -414,10 +414,10 @@ void Reporter::SavePlayReport(PlayReportType type, u64 title_id,
         .report_common = GetReportCommonData(title_id, ResultSuccess, timestamp, user_id),
     };
 
-    out.play_report_data = data | std::ranges::views::transform([](const auto& d) {
-                               return Common::HexToString(d);
-                           }) |
-                           std::ranges::to<std::vector<std::string>>();
+    out.play_report_data.reserve(data.size());
+    for (const auto& report_data : data) {
+        out.play_report_data.push_back(Common::HexToString(report_data));
+    }
 
     if (process_id.has_value()) {
         out.play_report_process_id = std::format("{:016X}", *process_id);
