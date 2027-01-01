@@ -7,6 +7,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <string_view>
 #include "core/core.h"
 #include "core/hle/kernel/k_event.h"
 #include "core/hle/service/ipc_helpers.h"
@@ -684,7 +685,8 @@ void IGeneralService::GetNetworkProfile(HLERequestContext& ctx) {
         wifi.passphrase = {"password"};
         std::memcpy(wifi.ssid.data(), net_state.ssid, wifi.ssid_length);
 
-        LOG_INFO(Service_NIFM, "ssid={} lenght={}", wifi.ssid, wifi.ssid_length);
+        LOG_INFO(Service_NIFM, "ssid={} lenght={}", std::string_view{wifi.ssid.data(), wifi.ssid_length},
+                 wifi.ssid_length);
 
         return SfNetworkProfileData{
             .ip_setting_data{
