@@ -4,6 +4,15 @@ name: HD4000 Linux AppImage (Generic x86-64)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - hd4000-compat
+    paths:
+      - 'src/**'
+      - 'externals/**'
+      - 'CMakeLists.txt'
+      - 'CMakeModules/**'
+      - '.github/workflows/hd4000-generic-appimage.yml'
 
 permissions:
   contents: read
@@ -241,9 +250,9 @@ jobs:
             --no-history --no-create-timestamp \
             --compression zstd:level=19 -S26 -B32 \
             --header uruntime -N 4 \
-            -i ./AppDir -o Eden-HD4000-generic.AppImage
+            -i ./AppDir -o Eden-HD4000-Generic-x86-64.AppImage
           mkdir -p artifacts
-          cp Eden-HD4000-legacy.AppImage artifacts/Eden-HD4000-Generic-x86-64.AppImage
+          cp Eden-HD4000-Generic-x86-64.AppImage artifacts/Eden-HD4000-Generic-x86-64.AppImage
           chmod +x artifacts/Eden-HD4000-Generic-x86-64.AppImage
           sha256sum artifacts/Eden-HD4000-Generic-x86-64.AppImage > artifacts/Eden-HD4000-Generic-x86-64.AppImage.sha256
           {
