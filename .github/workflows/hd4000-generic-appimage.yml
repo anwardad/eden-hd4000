@@ -98,7 +98,7 @@ jobs:
       - name: Configure upstream legacy x86-64 build
         run: |
           set -euo pipefail
-              # Generic x86-64 baseline: do not require AVX or newer extensions.
+          # Generic x86-64 baseline: do not require AVX or newer extensions.
           flags=(-march=x86-64 -mtune=generic -mno-avx -mno-avx2 -mno-fma -mno-bmi -mno-bmi2 -mno-avx512f -O2)
           macros="$(printf '' | clang-19 "${flags[@]}" -x c -dM -E -)"
           grep -q '^#define __SSE2__ 1$' <<<"$macros"
