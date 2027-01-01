@@ -106,7 +106,20 @@ jobs:
           # F16C are allowed, but AVX2/FMA/BMI/BMI2/AVX-512 are not.
           flags=(-march=ivybridge -mtune=ivybridge -mno-avx2 -mno-fma -mno-bmi -mno-bmi2 -mno-avx512f -O3)
           macros="$(printf '' | clang-19 "${flags[@]}" -x c -dM -E -)"
-          grep -q '^#define __SSE2__ 1          export CC="$(command -v clang-19)"
+          grep -q '^#define __SSE2__ 1$' <<<"$macros"
+          grep -q '^#define __AVX__ 1$' <<<"$macros"
+          grep -q '^#define __F16C__ 1$' <<<"$macros"
+          if grep -Eq '^#define __(AVX2|FMA|BMI|BMI2|AVX512F)__' <<<"$macros"; then
+            echo "Compiler unexpectedly enables an ISA newer than Intel Ivy Bridge."
+            grep -E '^#define __(AVX2|FMA|BMI|BMI2|AVX512F)__' <<<"$macros"
+            exit 1
+          fi
+          echo "Verified Intel Ivy Bridge target: AVX + F16C, without AVX2/FMA/BMI/BMI2/AVX-512."
+
+          # Always start from a clean build tree so no object compiled for a
+          # newer runner CPU can survive a change to the requested target.
+          rm -rf build
+          export CC="$(command -v clang-19)"
           export CXX="$(command -v clang++-19)"
           echo "Selected C compiler: $CC"
           echo "Selected C++ compiler: $CXX"
