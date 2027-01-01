@@ -10,6 +10,7 @@ module;
 #include <cctype>
 #include <iostream>
 #include <sstream>
+#include <vector>
 #include <filesystem>
 #include <cstring>
 
