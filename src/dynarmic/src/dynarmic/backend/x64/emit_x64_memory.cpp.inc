@@ -1,3 +1,5 @@
+#include <cstdio>
+
 // SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -44,8 +46,8 @@ FakeCall AxxEmitX64::FastmemCallback(u64 rip_) {
         }
         return result;
     }
-    std::println(stderr, "dynarmic: Segfault happened within JITted code at rip = {:016x}\n"
-        "Segfault wasn't at a fastmem patch location!", rip_);
+    std::fprintf(stderr, "dynarmic: Segfault happened within JITted code at rip = %016llx\n"
+        "Segfault wasn't at a fastmem patch location!", static_cast<unsigned long long>(rip_));
     UNREACHABLE(); //("iter != fastmem_patch_info.end()");
 }
 
