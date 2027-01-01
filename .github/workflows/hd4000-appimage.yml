@@ -115,8 +115,6 @@ jobs:
           fi
           echo "Verified Intel Ivy Bridge target: AVX + F16C, without AVX2/FMA/BMI/BMI2/AVX-512."
 
-          # Start clean so compiler objects built for a newer runner CPU
-          # cannot survive a change to the target flags.
           rm -rf build
           export CC="$(command -v clang-19)"
           export CXX="$(command -v clang++-19)"
@@ -126,9 +124,6 @@ jobs:
           clang++-19 --version
           gcc-13 --version
           g++-13 --version
-          # Vulkan headers and utility libraries are a dependent pair in
-          # CPMUtil. Ubuntu's system packages are only partially discoverable,
-          # so use Eden's pinned bundled versions for both to avoid a mismatch.
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
             -DCMAKE_C_COMPILER="$CC" \
@@ -164,8 +159,6 @@ jobs:
       - name: Download Eden's prebuilt baseline Sharun and uruntime
         run: |
           set -euo pipefail
-          # Follow Eden's own .ci/linux/package.sh: use the official
-          # prebuilt all-in-one Sharun, not a locally compiled Rust binary.
           curl --fail --location --retry 5 \
             https://github.com/VHSgunzo/sharun/releases/latest/download/sharun-x86_64-aio \
             --output sharun-aio
@@ -186,15 +179,8 @@ jobs:
           cp ../dist/dev.eden_emu.eden.desktop .
           cp ../dist/dev.eden_emu.eden.svg .
           ln -sf ./dev.eden_emu.eden.svg ./.DirIcon
-
-          # Ubuntu's Qt libraries and Qt plugin directory do not always
-          # share the same root. In particular, /usr/lib/qt6 can exist while
-          # the actual plugins are under /usr/lib/x86_64-linux-gnu/qt6/plugins.
-          # Discover the plugin directory independently instead of assuming
-          # that the first existing qt6 directory contains plugins.
           LIBDIR="/usr/lib"
           if [ ! -d "$LIBDIR" ]; then LIBDIR="/usr/lib64"; fi
-
           QT_PLUGIN_DIR=""
           for candidate in \
             "$QT_ROOT/plugins" \
@@ -207,29 +193,20 @@ jobs:
               break
             fi
           done
-
           if [ -z "$QT_PLUGIN_DIR" ] && command -v qmake6 >/dev/null 2>&1; then
             candidate="$(qmake6 -query QT_INSTALL_PLUGINS 2>/dev/null || true)"
             if [ -n "$candidate" ] && [ -d "$candidate" ]; then
               QT_PLUGIN_DIR="$candidate"
             fi
           fi
-
           if [ -z "$QT_PLUGIN_DIR" ]; then
-            echo "Qt plugin directory not found. Installed Qt package paths:"
-            dpkg -L qt6-base-dev qt6-base-dev-tools qt6-base-plugins 2>/dev/null | grep -E '/qt6/plugins/?$|/qt6/plugins/' | head -n 80 || true
+            echo "Qt plugin directory not found."
             find /usr -type d -path '*/qt6/plugins' -print 2>/dev/null || true
             exit 1
           fi
-
           echo "Using Qt plugin directory: $QT_PLUGIN_DIR"
           test -x ../sharun-aio
           test -x ../build/bin/eden
-
-          # Eden's upstream list contains optional plugin directories that
-          # are not installed on every Ubuntu runner. Expand only paths that
-          # actually exist; otherwise unmatched globs are passed literally
-          # to Sharun and make its dependency scan fail with status 1.
           shopt -s nullglob
           bundle_args=(
             ../build/bin/eden*
@@ -260,27 +237,21 @@ jobs:
             exit 1
           fi
           printf 'Sharun input: %s\n' "${bundle_args[@]}"
-          echo "Starting upstream Sharun dependency discovery..."
           xvfb-run -a -- ../sharun-aio l -p -v -e -s -k "${bundle_args[@]}"
-          echo "Sharun dependency discovery completed."
-
           test -x ./sharun
           ln -f ./sharun ./AppRun
           ./sharun -g
           cd ..
-
           ./uruntime --appimage-mkdwarfs -f \
             --set-owner 0 --set-group 0 \
             --no-history --no-create-timestamp \
             --compression zstd:level=19 -S26 -B32 \
             --header uruntime -N 4 \
             -i ./AppDir -o Eden-HD4000-legacy.AppImage
-
           mkdir -p artifacts
           cp Eden-HD4000-legacy.AppImage artifacts/Eden-HD4000.AppImage
           chmod +x artifacts/Eden-HD4000.AppImage
           sha256sum artifacts/Eden-HD4000.AppImage > artifacts/Eden-HD4000.AppImage.sha256
-
           {
             echo "Repository: ${{ github.repository }}"
             echo "Branch: ${{ github.ref_name }}"
@@ -300,8 +271,6 @@ jobs:
           cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000.AppImage" .
           ./Eden-HD4000.AppImage --appimage-extract >/dev/null
           test -x squashfs-root/AppRun
-          # Follow Sharun's symlinks: its public bin/eden launcher points
-          # into shared/bin, and find without -L can miss the real executable.
           eden_bin="$(find -L squashfs-root -type f -name eden -perm -111 -print -quit)"
           if [ -z "$eden_bin" ]; then
             echo "Could not find the packaged Eden executable."
@@ -311,9 +280,6 @@ jobs:
           fi
           echo "Eden executable: $eden_bin"
           test -x "$eden_bin"
-
-          # Inspect only GNU_PROPERTY_X86_ISA_1_NEEDED notes. A broad grep over
-          # readelf output can false-positive on unrelated strings in ELF notes.
           check_isa() {
             local file="$1"
             local notes
@@ -324,14 +290,12 @@ jobs:
               return 1
             fi
           }
-
           check_isa Eden-HD4000.AppImage
           while IFS= read -r -d '' elf; do
             if file -b "$elf" | grep -q '^ELF'; then
               check_isa "$elf"
             fi
           done < <(find squashfs-root -type f -print0)
-
           echo "AppImage structure and baseline x86-64 ISA checks passed."
           rm -rf squashfs-root
 
@@ -349,8 +313,6 @@ jobs:
           rc=$?
           set -e
           cat eden-smoke.log
-          # A GUI emulator is expected to remain open. Timeout means it
-          # successfully stayed alive for the smoke-test window.
           if [ "$rc" -eq 0 ] || [ "$rc" -eq 124 ] || [ "$rc" -eq 143 ]; then
             echo "AppImage startup smoke test passed (exit $rc)."
           else
@@ -365,4 +327,4 @@ jobs:
           path: artifacts/
           if-no-files-found: error
           retention-days: 14
-# Trigger build after portable Dynarmic diagnostic fix
+# Trigger build after Boost query-cache compatibility fix
