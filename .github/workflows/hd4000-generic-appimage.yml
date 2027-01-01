@@ -4,6 +4,15 @@ name: HD4000 Linux AppImage (Generic x86-64)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - hd4000-compat
+    paths:
+      - 'src/**'
+      - 'externals/**'
+      - 'CMakeLists.txt'
+      - 'CMakeModules/**'
+      - '.github/workflows/hd4000-generic-appimage.yml'
 
 permissions:
   contents: read
