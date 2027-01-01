@@ -3,9 +3,8 @@ name: HD4000 Linux AppImage
 # Build dependencies and generated objects are never reused across CPU-target changes.
 
 on:
-  push:
-    branches:
-      - hd4000-compat
+  # Kept for optional manual Ivy Bridge / AVX1 builds only.
+  # The generic x86-64 workflow is the automatic compatibility build.
   workflow_dispatch:
 
 permissions:
