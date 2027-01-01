@@ -1,5 +1,6 @@
 name: HD4000 Linux AppImage (Generic x86-64)
 # Separate compatibility build for generic x86-64 CPUs (SSE2 baseline).
+# GCC 13 compatibility: reporter.cpp avoids C++23 std::ranges::to.
 # This workflow is independent of the Ivy Bridge / AVX1 workflow.
 
 on:
