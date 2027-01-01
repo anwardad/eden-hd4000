@@ -156,10 +156,15 @@ protected:
                 }
             }
             if constexpr (remove_from_cache) {
-                const auto in_range2 = [&](const std::pair<u32, QueryLocation>& pair) {
-                    return in_range(pair.first);
-                };
-                erase_if(contents, in_range2);
+                // Common::unordered_map is backed by Boost on this build, which
+                // does not provide the C++20 std::erase_if overload.
+                for (auto it = contents.begin(); it != contents.end();) {
+                    if (in_range(it->first)) {
+                        it = contents.erase(it);
+                    } else {
+                        ++it;
+                    }
+                }
             }
         }
     }
