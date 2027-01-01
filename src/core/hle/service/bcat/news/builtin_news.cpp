@@ -12,6 +12,7 @@
 #include <boost/regex/v5/regex_replace.hpp>
 
 #include <cstring>
+#include <format>
 #include <filesystem>
 #include <fstream>
 #include <future>
