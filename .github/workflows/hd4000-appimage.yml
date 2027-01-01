@@ -1,5 +1,6 @@
 name: HD4000 Linux AppImage
 # This job is compiled for the Intel Ivy Bridge CPU feature set.
+# Build dependencies and generated objects are never reused across CPU-target changes.
 
 on:
   push:
