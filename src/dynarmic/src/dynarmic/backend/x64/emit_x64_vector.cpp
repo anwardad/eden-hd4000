@@ -902,10 +902,13 @@ void EmitX64::EmitVectorCountLeadingZeros16(EmitContext& ctx, IR::Inst* inst) {
         // 11-latency: unpack 16-bit(128-bit) XMM into 32-bit(256-bit) YMM vector
         // then just lzcnt that, pack it back (unsigned) to 16-bit
         // then subtract 16-bit cuz of the zext32
-        /*4*/ code.vpmovzxwd(tmp0.cvt256(), tmp0);
-        /*4*/ code.vplzcntd(tmp0.cvt256(), tmp0.cvt256());
+        // Construct the YMM view explicitly for compatibility with distro Xbyak versions
+        // that do not provide Xmm::cvt256().
+        const Xbyak::Ymm tmp0_ymm(tmp0.getIdx());
+        /*4*/ code.vpmovzxwd(tmp0_ymm, tmp0);
+        /*4*/ code.vplzcntd(tmp0_ymm, tmp0_ymm);
         // an XMM vpackusdw reads only the low half of the YMM: bring lanes 4-7 down for it
-        /*3*/ code.vextracti128(tmp1, tmp0.cvt256(), 1);
+        /*3*/ code.vextracti128(tmp1, tmp0_ymm, 1);
         /*1*/ code.vpackusdw(tmp0, tmp0, tmp1);
         /*1*/ code.vpaddw(tmp0, tmp0, code.BConst<16>(xword, 65520));
         /*4*/ code.vzeroupper();
