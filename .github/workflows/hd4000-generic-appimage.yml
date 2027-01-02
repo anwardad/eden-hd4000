@@ -214,6 +214,7 @@ jobs:
           shopt -s nullglob
           bundle_args=(
             ../build/bin/eden*
+            "$QT_ROOT"/lib/libQt6*.so*
             "$LIBDIR"/lib*GL*.so*
             "$LIBDIR"/dri/*
             "$LIBDIR"/vdpau/*
@@ -241,7 +242,8 @@ jobs:
             exit 1
           fi
           printf 'Sharun input: %s\n' "${bundle_args[@]}"
-          xvfb-run -a -- ../sharun-aio l -p -v -e -s -k "${bundle_args[@]}"
+          LD_LIBRARY_PATH="$QT_ROOT/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \\
+            xvfb-run -a -- ../sharun-aio l -p -v -e -s -k "${bundle_args[@]}"
           test -x ./sharun
           ln -f ./sharun ./AppRun
           ./sharun -g
