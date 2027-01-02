@@ -18,7 +18,7 @@
 #include <QStandardPaths>
 #include <QUrl>
 
-#include <print>
+#include <format>
 #include <filesystem>
 
 #ifdef _WIN32
@@ -113,23 +113,23 @@ bool CreateShortcutLink(const std::filesystem::path& shortcut_path, const std::s
         return false;
     }
 
-    std::print(shortcut_stream, "[Desktop Entry]\n");
-    std::print(shortcut_stream, "Type=Application\n");
-    std::print(shortcut_stream, "Version=1.0\n");
-    std::print(shortcut_stream, "Name={}\n", name);
+    shortcut_stream << std::format( "[Desktop Entry]\n");
+    shortcut_stream << std::format( "Type=Application\n");
+    shortcut_stream << std::format( "Version=1.0\n");
+    shortcut_stream << std::format( "Name={}\n", name);
     if (!comment.empty()) {
-        std::print(shortcut_stream, "Comment={}\n", comment);
+        shortcut_stream << std::format( "Comment={}\n", comment);
     }
     if (std::filesystem::is_regular_file(icon_path)) {
-        std::print(shortcut_stream, "Icon={}\n", icon_path.string());
+        shortcut_stream << std::format( "Icon={}\n", icon_path.string());
     }
-    std::print(shortcut_stream, "TryExec={}\n", command.string());
-    std::print(shortcut_stream, "Exec={} {}\n", command.string(), arguments);
+    shortcut_stream << std::format( "TryExec={}\n", command.string());
+    shortcut_stream << std::format( "Exec={} {}\n", command.string(), arguments);
     if (!categories.empty()) {
-        std::print(shortcut_stream, "Categories={}\n", categories);
+        shortcut_stream << std::format( "Categories={}\n", categories);
     }
     if (!keywords.empty()) {
-        std::print(shortcut_stream, "Keywords={}\n", keywords);
+        shortcut_stream << std::format( "Keywords={}\n", keywords);
     }
     return true;
 #else                                                                   // Unsupported platform
