@@ -9,6 +9,7 @@ module;
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <format>
 
 #include <boost/algorithm/string/replace.hpp>
 
