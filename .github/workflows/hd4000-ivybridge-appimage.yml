@@ -299,11 +299,13 @@ jobs:
             fi
           }
           check_isa Eden-HD4000-IvyBridge-AVX1.AppImage
+          check_isa "$eden_bin"
+
           while IFS= read -r -d '' elf; do
             if file -b "$elf" | grep -q '^ELF'; then
               check_isa "$elf"
             fi
-          done < <(find squashfs-root -type f -print0)
+          done < <(find -L squashfs-root -type f -print0)
           echo "AppImage structure and baseline x86-64 ISA checks passed."
           rm -rf squashfs-root
 
