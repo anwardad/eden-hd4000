@@ -1,0 +1,767 @@
+name: HD4000 Linux AppImage (Ivy Bridge AVX1)
+# Separate compatibility build for Intel Ivy Bridge CPUs (AVX1; AVX2 disabled).
+# Clang 19 build explicitly targets Ivy Bridge; AVX2 is disabled.
+# This workflow is independent of the Ivy Bridge / AVX1 workflow.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - hd4000-compat
+    paths:
+      - 'src/**'
+      - 'externals/**'
+      - 'CMakeLists.txt'
+      - 'CMakeModules/**'
+      - '.github/workflows/hd4000-ivybridge-appimage.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hd4000-ivybridge-appimage-${{ github.ref }}
+  # Never cancel a multi-hour compile because another commit was pushed.
+  cancel-in-progress: false
+
+jobs:
+  build-appimage:
+    name: Build Ivy Bridge AVX1 AppImage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    env:
+      BUILD_TYPE: Release
+      BUILD_JOBS: 2
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install build and Qt dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf automake \
+            clang-19 clang-tools-19 lld-19 gcc-13 g++-13 binutils \
+            desktop-file-utils file git wget xvfb patchelf strace which musl-tools qemu-user \
+            glslang-tools libglu1-mesa-dev libgl1-mesa-dev libegl1-mesa-dev \
+            libhidapi-dev libpulse-dev libasound2-dev libpipewire-0.3-dev \
+            libudev-dev libusb-1.0-0-dev libenet-dev \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
+            libxcb-xinerama0 libxcb-xkb1 libxcb-cursor-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libx11-dev libx11-xcb-dev libxext-dev \
+            libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libxss-dev libxtst-dev \
+            libxbyak-dev libboost-dev libboost-fiber-dev libboost-context-dev \
+            liblz4-dev libzstd-dev libssl-dev zlib1g-dev \
+            libavcodec-dev libavfilter-dev libavformat-dev libavutil-dev \
+            libavdevice-dev libswscale-dev libswresample-dev \
+            libva-dev libvdpau-dev libopus-dev \
+            libvulkan-dev vulkan-utility-libraries-dev \
+            spirv-headers ninja-build nasm pkg-config \
+            qt6-base-dev qt6-base-private-dev qt6-charts-dev qt6-tools-dev \
+            qt6-svg-dev qt6-image-formats-plugins qt6-qpa-plugins \
+            libxcb-randr0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+
+          clang-19 --version
+          clang++-19 --version
+          command -v clang-scan-deps-19
+          clang-scan-deps-19 --version
+          gcc-13 --version
+          g++-13 --version
+          ninja --version
+
+      - name: Install Qt 6.8.3 for Linux
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/aqt-venv"
+          "$RUNNER_TEMP/aqt-venv/bin/pip" install --disable-pip-version-check aqtinstall
+          "$RUNNER_TEMP/aqt-venv/bin/aqt" install-qt --outputdir "$RUNNER_TEMP/Qt" linux desktop 6.8.3 linux_gcc_64 -m qtcharts qtimageformats
+          echo "QT_ROOT=$RUNNER_TEMP/Qt/6.8.3/gcc_64" >> "$GITHUB_ENV"
+          test -f "$RUNNER_TEMP/Qt/6.8.3/gcc_64/lib/cmake/Qt6/Qt6Config.cmake"
+          "$RUNNER_TEMP/Qt/6.8.3/gcc_64/bin/qtpaths6" --query QT_VERSION
+
+      - name: Install CMake 4.5.2
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 5 \
+            https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-linux-x86_64.tar.gz \
+            --output "$RUNNER_TEMP/cmake.tar.gz"
+          echo "0a00a79ae6bf9f829d9b88a9b1a770db7a5d6fc188cc18cdec698916ec9c257a  $RUNNER_TEMP/cmake.tar.gz" \
+            | sha256sum --check -
+          mkdir -p "$RUNNER_TEMP/cmake"
+          tar -xzf "$RUNNER_TEMP/cmake.tar.gz" \
+            --strip-components=1 -C "$RUNNER_TEMP/cmake"
+          echo "$RUNNER_TEMP/cmake/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/cmake/bin/cmake" --version
+
+      - name: Cache downloaded source dependencies
+        uses: actions/cache@v4
+        with:
+          path: .cache/cpm
+          key: eden-hd4000-cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt', 'externals/CMakeLists.txt', 'CMakeModules/CPMUtil.cmake') }}
+          restore-keys: |
+            eden-hd4000-cpm-${{ runner.os }}-
+
+      - name: Configure upstream legacy x86-64 build
+        run: |
+          set -euo pipefail
+          # Match the proven shadPS4 Ivy Bridge workflow: AVX1/F16C allowed, AVX2 and newer disabled.
+          flags=(-march=ivybridge -mtune=ivybridge -mno-avx2 -mno-fma -mno-bmi -mno-bmi2 -mno-avx512f -O2)
+          macros="$(printf '' | clang-19 "${flags[@]}" -x c -dM -E -)"
+          grep -q '^#define __AVX__ 1
+
+          rm -rf build
+          export CC="$(command -v clang-19)"
+          export CXX="$(command -v clang++-19)"
+          echo "Selected C compiler: $CC"
+          echo "Selected C++ compiler: $CXX"
+          clang-19 --version
+          clang++-19 --version
+          gcc-13 --version
+          g++-13 --version
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
+            -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG" \
+            -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG" \
+            -DCMAKE_C_COMPILER="$CC" \
+            -DCMAKE_CXX_COMPILER="$CXX" \
+            -DCMAKE_CXX_COMPILER_CLANG_SCAN_DEPS=/usr/bin/clang-scan-deps-19 \
+            -DCMAKE_C_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13 -march=ivybridge -mtune=ivybridge -mno-avx2 -mno-fma -mno-bmi -mno-bmi2 -mno-avx512f -O2" \
+            -DCMAKE_CXX_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13 -march=ivybridge -mtune=ivybridge -mno-avx2 -mno-fma -mno-bmi -mno-bmi2 -mno-avx512f -O2" \
+            -DYUZU_BUILD_PRESET=custom \
+            -DYUZU_USE_FASTER_LD=ON \
+            -DYUZU_ENABLE_LTO=ON \
+            -DDYNARMIC_ENABLE_LTO=ON \
+            -DENABLE_QT=ON \
+            -DENABLE_OPENGL=ON \
+            -DENABLE_QT_TRANSLATION=OFF \
+            -DENABLE_UPDATE_CHECKER=OFF \
+            -DENABLE_WERROR=OFF \
+            -DYUZU_LEGACY=ON \
+            -DVulkanHeaders_FORCE_BUNDLED=ON \
+            -DVulkanUtilityLibraries_FORCE_BUNDLED=ON \
+            -DYUZU_TESTS=OFF \
+            -DYUZU_CMD=OFF \
+            -DYUZU_ROOM=OFF \
+            -DYUZU_ROOM_STANDALONE=OFF \
+            -DYUZU_USE_QT_MULTIMEDIA=OFF \
+            -DYUZU_USE_QT_WEB_ENGINE=OFF \
+            -DYUZU_USE_BUNDLED_QT=OFF \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT" \
+            -DUSE_DISCORD_PRESENCE=OFF
+
+      - name: Compile Eden
+        run: cmake --build build --parallel "$BUILD_JOBS"
+
+      - name: Download Eden's prebuilt baseline Sharun and uruntime
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 5 \
+            https://github.com/VHSgunzo/sharun/releases/latest/download/sharun-x86_64-aio \
+            --output sharun-aio
+          chmod +x sharun-aio
+          curl --fail --location --retry 5 \
+            https://github.com/VHSgunzo/uruntime/releases/latest/download/uruntime-appimage-dwarfs-x86_64 \
+            --output uruntime
+          chmod +x uruntime
+
+      - name: Create legacy AppImage
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set -x
+          rm -rf AppDir
+          mkdir -p AppDir
+          cd AppDir
+          cp ../dist/dev.eden_emu.eden.desktop .
+          cp ../dist/dev.eden_emu.eden.svg .
+          ln -sf ./dev.eden_emu.eden.svg ./.DirIcon
+          LIBDIR="/usr/lib"
+          if [ ! -d "$LIBDIR" ]; then LIBDIR="/usr/lib64"; fi
+          QT_PLUGIN_DIR=""
+          for candidate in \
+            "$QT_ROOT/plugins" \
+            /usr/lib/qt6/plugins \
+            /usr/lib/x86_64-linux-gnu/qt6/plugins \
+            /usr/lib64/qt6/plugins \
+            /usr/lib/*/qt6/plugins; do
+            if [ -d "$candidate" ]; then
+              QT_PLUGIN_DIR="$candidate"
+              break
+            fi
+          done
+          if [ -z "$QT_PLUGIN_DIR" ] && command -v qmake6 >/dev/null 2>&1; then
+            candidate="$(qmake6 -query QT_INSTALL_PLUGINS 2>/dev/null || true)"
+            if [ -n "$candidate" ] && [ -d "$candidate" ]; then
+              QT_PLUGIN_DIR="$candidate"
+            fi
+          fi
+          if [ -z "$QT_PLUGIN_DIR" ]; then
+            echo "Qt plugin directory not found."
+            find /usr -type d -path '*/qt6/plugins' -print 2>/dev/null || true
+            exit 1
+          fi
+          echo "Using Qt plugin directory: $QT_PLUGIN_DIR"
+          test -x ../sharun-aio
+          test -x ../build/bin/eden
+          shopt -s nullglob
+          bundle_args=(
+            ../build/bin/eden*
+            "$LIBDIR"/lib*GL*.so*
+            "$LIBDIR"/dri/*
+            "$LIBDIR"/vdpau/*
+            "$LIBDIR"/libvulkan*
+            "$LIBDIR"/libXss.so*
+            "$LIBDIR"/libdecor-0.so*
+            "$LIBDIR"/libgamemode.so*
+            "$QT_PLUGIN_DIR"/audio/*
+            "$QT_PLUGIN_DIR"/bearer/*
+            "$QT_PLUGIN_DIR"/imageformats/*
+            "$QT_PLUGIN_DIR"/iconengines/*
+            "$QT_PLUGIN_DIR"/platforms/*
+            "$QT_PLUGIN_DIR"/platformthemes/*
+            "$QT_PLUGIN_DIR"/platforminputcontexts/*
+            "$QT_PLUGIN_DIR"/styles/*
+            "$QT_PLUGIN_DIR"/xcbglintegrations/*
+            "$QT_PLUGIN_DIR"/wayland-*/*
+            "$LIBDIR"/pulseaudio/*
+            "$LIBDIR"/pipewire-0.3/*
+            "$LIBDIR"/spa-0.2/*/*
+            "$LIBDIR"/alsa-lib/*
+          )
+          if [ "${#bundle_args[@]}" -eq 0 ]; then
+            echo "No files were selected for Sharun bundling."
+            exit 1
+          fi
+          printf 'Sharun input: %s\n' "${bundle_args[@]}"
+          xvfb-run -a -- ../sharun-aio l -p -v -e -s -k "${bundle_args[@]}"
+          test -x ./sharun
+          ln -f ./sharun ./AppRun
+          ./sharun -g
+          cd ..
+          ./uruntime --appimage-mkdwarfs -f \
+            --set-owner 0 --set-group 0 \
+            --no-history --no-create-timestamp \
+            --compression zstd:level=19 -S26 -B32 \
+            --header uruntime -N 4 \
+            -i ./AppDir -o Eden-HD4000-IvyBridge-AVX1.AppImage
+          mkdir -p artifacts
+          cp Eden-HD4000-IvyBridge-AVX1.AppImage artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage
+          chmod +x artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage
+          sha256sum artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage > artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage.sha256
+          {
+            echo "Repository: ${{ github.repository }}"
+            echo "Branch: ${{ github.ref_name }}"
+            echo "Commit: ${{ github.sha }}"
+            echo "CPU target: Intel Ivy Bridge (AVX1 + F16C; no AVX2/FMA/BMI/BMI2/AVX-512)"
+            echo "GPU compatibility: YUZU_LEGACY=ON plus HD4000 Vulkan compatibility patches"
+            echo "Packaging: upstream Eden package.sh with prebuilt Sharun AIO"
+            clang++-19 --version | head -n 1
+            cmake --version | head -n 1
+          } > artifacts/build-info.txt
+
+      - name: Verify AppImage bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage" .
+          ./Eden-HD4000-IvyBridge-AVX1.AppImage --appimage-extract >/dev/null
+          test -x squashfs-root/AppRun
+          eden_bin="$(find -L squashfs-root -type f -name eden -perm -111 -print -quit)"
+          if [ -z "$eden_bin" ]; then
+            echo "Could not find the packaged Eden executable."
+            find squashfs-root -maxdepth 5 -type l -ls || true
+            find squashfs-root -maxdepth 6 -type f -perm -111 -print || true
+            exit 1
+          fi
+          echo "Eden executable: $eden_bin"
+          test -x "$eden_bin"
+          check_isa() {
+            local file="$1"
+            local notes
+            notes="$(readelf -n "$file" 2>/dev/null || true)"
+            if grep -Eq 'x86 ISA needed: x86-64-v[34]' <<<"$notes"; then
+              echo "Unsupported minimum CPU ISA found in: $file"
+              grep -E 'x86 ISA needed:' <<<"$notes" || true
+              return 1
+            fi
+          }
+          check_isa Eden-HD4000-IvyBridge-AVX1.AppImage
+          while IFS= read -r -d '' elf; do
+            if file -b "$elf" | grep -q '^ELF'; then
+              check_isa "$elf"
+            fi
+          done < <(find squashfs-root -type f -print0)
+          echo "AppImage structure and baseline x86-64 ISA checks passed."
+          rm -rf squashfs-root
+
+      - name: Smoke-test AppImage startup
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd "$RUNNER_TEMP"
+          cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage" .
+          set +e
+          timeout --signal=TERM --kill-after=5s 20s xvfb-run -a env \
+            LIBGL_ALWAYS_SOFTWARE=1 \
+            QT_LOGGING_RULES='*.debug=false' \
+            ./Eden-HD4000-IvyBridge-AVX1.AppImage > eden-smoke.log 2>&1
+          rc=$?
+          set -e
+          cat eden-smoke.log
+          if [ "$rc" -eq 0 ] || [ "$rc" -eq 124 ] || [ "$rc" -eq 143 ]; then
+            echo "AppImage startup smoke test passed (exit $rc)."
+          else
+            echo "AppImage failed during startup (exit $rc)."
+            exit "$rc"
+          fi
+
+      - name: Upload downloadable AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: Eden-HD4000-IvyBridge-AVX1-AppImage
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
+# Trigger build after NCA ID formatting compatibility fixes
+ <<<"$macros"
+          grep -q '^#define __F16C__ 1
+
+          rm -rf build
+          export CC="$(command -v clang-19)"
+          export CXX="$(command -v clang++-19)"
+          echo "Selected C compiler: $CC"
+          echo "Selected C++ compiler: $CXX"
+          clang-19 --version
+          clang++-19 --version
+          gcc-13 --version
+          g++-13 --version
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
+            -DCMAKE_C_COMPILER="$CC" \
+            -DCMAKE_CXX_COMPILER="$CXX" \
+            -DCMAKE_CXX_COMPILER_CLANG_SCAN_DEPS=/usr/bin/clang-scan-deps-19 \
+            -DCMAKE_C_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13 -march=ivybridge -mtune=ivybridge -mno-avx2 -mno-fma -mno-bmi -mno-bmi2 -mno-avx512f -O2" \
+            -DCMAKE_CXX_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13 -march=ivybridge -mtune=ivybridge -mno-avx2 -mno-fma -mno-bmi -mno-bmi2 -mno-avx512f -O2" \
+            -DYUZU_BUILD_PRESET=custom \
+            -DYUZU_USE_FASTER_LD=ON \
+            -DYUZU_ENABLE_LTO=ON \
+            -DDYNARMIC_ENABLE_LTO=ON \
+            -DENABLE_QT=ON \
+            -DENABLE_OPENGL=ON \
+            -DENABLE_QT_TRANSLATION=OFF \
+            -DENABLE_UPDATE_CHECKER=OFF \
+            -DENABLE_WERROR=OFF \
+            -DYUZU_LEGACY=ON \
+            -DVulkanHeaders_FORCE_BUNDLED=ON \
+            -DVulkanUtilityLibraries_FORCE_BUNDLED=ON \
+            -DYUZU_TESTS=OFF \
+            -DYUZU_CMD=OFF \
+            -DYUZU_ROOM=OFF \
+            -DYUZU_ROOM_STANDALONE=OFF \
+            -DYUZU_USE_QT_MULTIMEDIA=OFF \
+            -DYUZU_USE_QT_WEB_ENGINE=OFF \
+            -DYUZU_USE_BUNDLED_QT=OFF \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT" \
+            -DUSE_DISCORD_PRESENCE=OFF
+
+      - name: Compile Eden
+        run: cmake --build build --parallel "$BUILD_JOBS"
+
+      - name: Download Eden's prebuilt baseline Sharun and uruntime
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 5 \
+            https://github.com/VHSgunzo/sharun/releases/latest/download/sharun-x86_64-aio \
+            --output sharun-aio
+          chmod +x sharun-aio
+          curl --fail --location --retry 5 \
+            https://github.com/VHSgunzo/uruntime/releases/latest/download/uruntime-appimage-dwarfs-x86_64 \
+            --output uruntime
+          chmod +x uruntime
+
+      - name: Create legacy AppImage
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set -x
+          rm -rf AppDir
+          mkdir -p AppDir
+          cd AppDir
+          cp ../dist/dev.eden_emu.eden.desktop .
+          cp ../dist/dev.eden_emu.eden.svg .
+          ln -sf ./dev.eden_emu.eden.svg ./.DirIcon
+          LIBDIR="/usr/lib"
+          if [ ! -d "$LIBDIR" ]; then LIBDIR="/usr/lib64"; fi
+          QT_PLUGIN_DIR=""
+          for candidate in \
+            "$QT_ROOT/plugins" \
+            /usr/lib/qt6/plugins \
+            /usr/lib/x86_64-linux-gnu/qt6/plugins \
+            /usr/lib64/qt6/plugins \
+            /usr/lib/*/qt6/plugins; do
+            if [ -d "$candidate" ]; then
+              QT_PLUGIN_DIR="$candidate"
+              break
+            fi
+          done
+          if [ -z "$QT_PLUGIN_DIR" ] && command -v qmake6 >/dev/null 2>&1; then
+            candidate="$(qmake6 -query QT_INSTALL_PLUGINS 2>/dev/null || true)"
+            if [ -n "$candidate" ] && [ -d "$candidate" ]; then
+              QT_PLUGIN_DIR="$candidate"
+            fi
+          fi
+          if [ -z "$QT_PLUGIN_DIR" ]; then
+            echo "Qt plugin directory not found."
+            find /usr -type d -path '*/qt6/plugins' -print 2>/dev/null || true
+            exit 1
+          fi
+          echo "Using Qt plugin directory: $QT_PLUGIN_DIR"
+          test -x ../sharun-aio
+          test -x ../build/bin/eden
+          shopt -s nullglob
+          bundle_args=(
+            ../build/bin/eden*
+            "$LIBDIR"/lib*GL*.so*
+            "$LIBDIR"/dri/*
+            "$LIBDIR"/vdpau/*
+            "$LIBDIR"/libvulkan*
+            "$LIBDIR"/libXss.so*
+            "$LIBDIR"/libdecor-0.so*
+            "$LIBDIR"/libgamemode.so*
+            "$QT_PLUGIN_DIR"/audio/*
+            "$QT_PLUGIN_DIR"/bearer/*
+            "$QT_PLUGIN_DIR"/imageformats/*
+            "$QT_PLUGIN_DIR"/iconengines/*
+            "$QT_PLUGIN_DIR"/platforms/*
+            "$QT_PLUGIN_DIR"/platformthemes/*
+            "$QT_PLUGIN_DIR"/platforminputcontexts/*
+            "$QT_PLUGIN_DIR"/styles/*
+            "$QT_PLUGIN_DIR"/xcbglintegrations/*
+            "$QT_PLUGIN_DIR"/wayland-*/*
+            "$LIBDIR"/pulseaudio/*
+            "$LIBDIR"/pipewire-0.3/*
+            "$LIBDIR"/spa-0.2/*/*
+            "$LIBDIR"/alsa-lib/*
+          )
+          if [ "${#bundle_args[@]}" -eq 0 ]; then
+            echo "No files were selected for Sharun bundling."
+            exit 1
+          fi
+          printf 'Sharun input: %s\n' "${bundle_args[@]}"
+          xvfb-run -a -- ../sharun-aio l -p -v -e -s -k "${bundle_args[@]}"
+          test -x ./sharun
+          ln -f ./sharun ./AppRun
+          ./sharun -g
+          cd ..
+          ./uruntime --appimage-mkdwarfs -f \
+            --set-owner 0 --set-group 0 \
+            --no-history --no-create-timestamp \
+            --compression zstd:level=19 -S26 -B32 \
+            --header uruntime -N 4 \
+            -i ./AppDir -o Eden-HD4000-IvyBridge-AVX1.AppImage
+          mkdir -p artifacts
+          cp Eden-HD4000-IvyBridge-AVX1.AppImage artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage
+          chmod +x artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage
+          sha256sum artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage > artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage.sha256
+          {
+            echo "Repository: ${{ github.repository }}"
+            echo "Branch: ${{ github.ref_name }}"
+            echo "Commit: ${{ github.sha }}"
+            echo "CPU target: Intel Ivy Bridge (AVX1 + F16C; no AVX2/FMA/BMI/BMI2/AVX-512)"
+            echo "GPU compatibility: YUZU_LEGACY=ON plus HD4000 Vulkan compatibility patches"
+            echo "Packaging: upstream Eden package.sh with prebuilt Sharun AIO"
+            clang++-19 --version | head -n 1
+            cmake --version | head -n 1
+          } > artifacts/build-info.txt
+
+      - name: Verify AppImage bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage" .
+          ./Eden-HD4000-IvyBridge-AVX1.AppImage --appimage-extract >/dev/null
+          test -x squashfs-root/AppRun
+          eden_bin="$(find -L squashfs-root -type f -name eden -perm -111 -print -quit)"
+          if [ -z "$eden_bin" ]; then
+            echo "Could not find the packaged Eden executable."
+            find squashfs-root -maxdepth 5 -type l -ls || true
+            find squashfs-root -maxdepth 6 -type f -perm -111 -print || true
+            exit 1
+          fi
+          echo "Eden executable: $eden_bin"
+          test -x "$eden_bin"
+          check_isa() {
+            local file="$1"
+            local notes
+            notes="$(readelf -n "$file" 2>/dev/null || true)"
+            if grep -Eq 'x86 ISA needed: x86-64-v[34]' <<<"$notes"; then
+              echo "Unsupported minimum CPU ISA found in: $file"
+              grep -E 'x86 ISA needed:' <<<"$notes" || true
+              return 1
+            fi
+          }
+          check_isa Eden-HD4000-IvyBridge-AVX1.AppImage
+          while IFS= read -r -d '' elf; do
+            if file -b "$elf" | grep -q '^ELF'; then
+              check_isa "$elf"
+            fi
+          done < <(find squashfs-root -type f -print0)
+          echo "AppImage structure and baseline x86-64 ISA checks passed."
+          rm -rf squashfs-root
+
+      - name: Smoke-test AppImage startup
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd "$RUNNER_TEMP"
+          cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage" .
+          set +e
+          timeout --signal=TERM --kill-after=5s 20s xvfb-run -a env \
+            LIBGL_ALWAYS_SOFTWARE=1 \
+            QT_LOGGING_RULES='*.debug=false' \
+            ./Eden-HD4000-IvyBridge-AVX1.AppImage > eden-smoke.log 2>&1
+          rc=$?
+          set -e
+          cat eden-smoke.log
+          if [ "$rc" -eq 0 ] || [ "$rc" -eq 124 ] || [ "$rc" -eq 143 ]; then
+            echo "AppImage startup smoke test passed (exit $rc)."
+          else
+            echo "AppImage failed during startup (exit $rc)."
+            exit "$rc"
+          fi
+
+      - name: Upload downloadable AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: Eden-HD4000-IvyBridge-AVX1-AppImage
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
+# Trigger build after NCA ID formatting compatibility fixes
+ <<<"$macros"
+          if grep -Eq '^#define __(AVX2|FMA|BMI|BMI2|AVX512F)__' <<<"$macros"; then
+            echo "Compiler unexpectedly enables an ISA newer than Ivy Bridge."
+            grep -E '^#define __(AVX2|FMA|BMI|BMI2|AVX512F)__' <<<"$macros"
+            exit 1
+          fi
+          echo "Verified Ivy Bridge target: AVX1 + F16C; AVX2/FMA/BMI/BMI2/AVX-512 disabled."
+
+          rm -rf build
+          export CC="$(command -v clang-19)"
+          export CXX="$(command -v clang++-19)"
+          echo "Selected C compiler: $CC"
+          echo "Selected C++ compiler: $CXX"
+          clang-19 --version
+          clang++-19 --version
+          gcc-13 --version
+          g++-13 --version
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=$BUILD_TYPE \
+            -DCMAKE_C_COMPILER="$CC" \
+            -DCMAKE_CXX_COMPILER="$CXX" \
+            -DCMAKE_CXX_COMPILER_CLANG_SCAN_DEPS=/usr/bin/clang-scan-deps-19 \
+            -DCMAKE_C_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13 -march=ivybridge -mtune=ivybridge -mno-avx2 -mno-fma -mno-bmi -mno-bmi2 -mno-avx512f -O2" \
+            -DCMAKE_CXX_FLAGS="--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/13 -march=ivybridge -mtune=ivybridge -mno-avx2 -mno-fma -mno-bmi -mno-bmi2 -mno-avx512f -O2" \
+            -DYUZU_BUILD_PRESET=custom \
+            -DYUZU_USE_FASTER_LD=ON \
+            -DYUZU_ENABLE_LTO=ON \
+            -DDYNARMIC_ENABLE_LTO=ON \
+            -DENABLE_QT=ON \
+            -DENABLE_OPENGL=ON \
+            -DENABLE_QT_TRANSLATION=OFF \
+            -DENABLE_UPDATE_CHECKER=OFF \
+            -DENABLE_WERROR=OFF \
+            -DYUZU_LEGACY=ON \
+            -DVulkanHeaders_FORCE_BUNDLED=ON \
+            -DVulkanUtilityLibraries_FORCE_BUNDLED=ON \
+            -DYUZU_TESTS=OFF \
+            -DYUZU_CMD=OFF \
+            -DYUZU_ROOM=OFF \
+            -DYUZU_ROOM_STANDALONE=OFF \
+            -DYUZU_USE_QT_MULTIMEDIA=OFF \
+            -DYUZU_USE_QT_WEB_ENGINE=OFF \
+            -DYUZU_USE_BUNDLED_QT=OFF \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT" \
+            -DUSE_DISCORD_PRESENCE=OFF
+
+      - name: Compile Eden
+        run: cmake --build build --parallel "$BUILD_JOBS"
+
+      - name: Download Eden's prebuilt baseline Sharun and uruntime
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 5 \
+            https://github.com/VHSgunzo/sharun/releases/latest/download/sharun-x86_64-aio \
+            --output sharun-aio
+          chmod +x sharun-aio
+          curl --fail --location --retry 5 \
+            https://github.com/VHSgunzo/uruntime/releases/latest/download/uruntime-appimage-dwarfs-x86_64 \
+            --output uruntime
+          chmod +x uruntime
+
+      - name: Create legacy AppImage
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set -x
+          rm -rf AppDir
+          mkdir -p AppDir
+          cd AppDir
+          cp ../dist/dev.eden_emu.eden.desktop .
+          cp ../dist/dev.eden_emu.eden.svg .
+          ln -sf ./dev.eden_emu.eden.svg ./.DirIcon
+          LIBDIR="/usr/lib"
+          if [ ! -d "$LIBDIR" ]; then LIBDIR="/usr/lib64"; fi
+          QT_PLUGIN_DIR=""
+          for candidate in \
+            "$QT_ROOT/plugins" \
+            /usr/lib/qt6/plugins \
+            /usr/lib/x86_64-linux-gnu/qt6/plugins \
+            /usr/lib64/qt6/plugins \
+            /usr/lib/*/qt6/plugins; do
+            if [ -d "$candidate" ]; then
+              QT_PLUGIN_DIR="$candidate"
+              break
+            fi
+          done
+          if [ -z "$QT_PLUGIN_DIR" ] && command -v qmake6 >/dev/null 2>&1; then
+            candidate="$(qmake6 -query QT_INSTALL_PLUGINS 2>/dev/null || true)"
+            if [ -n "$candidate" ] && [ -d "$candidate" ]; then
+              QT_PLUGIN_DIR="$candidate"
+            fi
+          fi
+          if [ -z "$QT_PLUGIN_DIR" ]; then
+            echo "Qt plugin directory not found."
+            find /usr -type d -path '*/qt6/plugins' -print 2>/dev/null || true
+            exit 1
+          fi
+          echo "Using Qt plugin directory: $QT_PLUGIN_DIR"
+          test -x ../sharun-aio
+          test -x ../build/bin/eden
+          shopt -s nullglob
+          bundle_args=(
+            ../build/bin/eden*
+            "$LIBDIR"/lib*GL*.so*
+            "$LIBDIR"/dri/*
+            "$LIBDIR"/vdpau/*
+            "$LIBDIR"/libvulkan*
+            "$LIBDIR"/libXss.so*
+            "$LIBDIR"/libdecor-0.so*
+            "$LIBDIR"/libgamemode.so*
+            "$QT_PLUGIN_DIR"/audio/*
+            "$QT_PLUGIN_DIR"/bearer/*
+            "$QT_PLUGIN_DIR"/imageformats/*
+            "$QT_PLUGIN_DIR"/iconengines/*
+            "$QT_PLUGIN_DIR"/platforms/*
+            "$QT_PLUGIN_DIR"/platformthemes/*
+            "$QT_PLUGIN_DIR"/platforminputcontexts/*
+            "$QT_PLUGIN_DIR"/styles/*
+            "$QT_PLUGIN_DIR"/xcbglintegrations/*
+            "$QT_PLUGIN_DIR"/wayland-*/*
+            "$LIBDIR"/pulseaudio/*
+            "$LIBDIR"/pipewire-0.3/*
+            "$LIBDIR"/spa-0.2/*/*
+            "$LIBDIR"/alsa-lib/*
+          )
+          if [ "${#bundle_args[@]}" -eq 0 ]; then
+            echo "No files were selected for Sharun bundling."
+            exit 1
+          fi
+          printf 'Sharun input: %s\n' "${bundle_args[@]}"
+          xvfb-run -a -- ../sharun-aio l -p -v -e -s -k "${bundle_args[@]}"
+          test -x ./sharun
+          ln -f ./sharun ./AppRun
+          ./sharun -g
+          cd ..
+          ./uruntime --appimage-mkdwarfs -f \
+            --set-owner 0 --set-group 0 \
+            --no-history --no-create-timestamp \
+            --compression zstd:level=19 -S26 -B32 \
+            --header uruntime -N 4 \
+            -i ./AppDir -o Eden-HD4000-IvyBridge-AVX1.AppImage
+          mkdir -p artifacts
+          cp Eden-HD4000-IvyBridge-AVX1.AppImage artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage
+          chmod +x artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage
+          sha256sum artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage > artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage.sha256
+          {
+            echo "Repository: ${{ github.repository }}"
+            echo "Branch: ${{ github.ref_name }}"
+            echo "Commit: ${{ github.sha }}"
+            echo "CPU target: Intel Ivy Bridge (AVX1 + F16C; no AVX2/FMA/BMI/BMI2/AVX-512)"
+            echo "GPU compatibility: YUZU_LEGACY=ON plus HD4000 Vulkan compatibility patches"
+            echo "Packaging: upstream Eden package.sh with prebuilt Sharun AIO"
+            clang++-19 --version | head -n 1
+            cmake --version | head -n 1
+          } > artifacts/build-info.txt
+
+      - name: Verify AppImage bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage" .
+          ./Eden-HD4000-IvyBridge-AVX1.AppImage --appimage-extract >/dev/null
+          test -x squashfs-root/AppRun
+          eden_bin="$(find -L squashfs-root -type f -name eden -perm -111 -print -quit)"
+          if [ -z "$eden_bin" ]; then
+            echo "Could not find the packaged Eden executable."
+            find squashfs-root -maxdepth 5 -type l -ls || true
+            find squashfs-root -maxdepth 6 -type f -perm -111 -print || true
+            exit 1
+          fi
+          echo "Eden executable: $eden_bin"
+          test -x "$eden_bin"
+          check_isa() {
+            local file="$1"
+            local notes
+            notes="$(readelf -n "$file" 2>/dev/null || true)"
+            if grep -Eq 'x86 ISA needed: x86-64-v[34]' <<<"$notes"; then
+              echo "Unsupported minimum CPU ISA found in: $file"
+              grep -E 'x86 ISA needed:' <<<"$notes" || true
+              return 1
+            fi
+          }
+          check_isa Eden-HD4000-IvyBridge-AVX1.AppImage
+          while IFS= read -r -d '' elf; do
+            if file -b "$elf" | grep -q '^ELF'; then
+              check_isa "$elf"
+            fi
+          done < <(find squashfs-root -type f -print0)
+          echo "AppImage structure and baseline x86-64 ISA checks passed."
+          rm -rf squashfs-root
+
+      - name: Smoke-test AppImage startup
+        shell: bash
+        run: |
+          set -uo pipefail
+          cd "$RUNNER_TEMP"
+          cp "$GITHUB_WORKSPACE/artifacts/Eden-HD4000-IvyBridge-AVX1.AppImage" .
+          set +e
+          timeout --signal=TERM --kill-after=5s 20s xvfb-run -a env \
+            LIBGL_ALWAYS_SOFTWARE=1 \
+            QT_LOGGING_RULES='*.debug=false' \
+            ./Eden-HD4000-IvyBridge-AVX1.AppImage > eden-smoke.log 2>&1
+          rc=$?
+          set -e
+          cat eden-smoke.log
+          if [ "$rc" -eq 0 ] || [ "$rc" -eq 124 ] || [ "$rc" -eq 143 ]; then
+            echo "AppImage startup smoke test passed (exit $rc)."
+          else
+            echo "AppImage failed during startup (exit $rc)."
+            exit "$rc"
+          fi
+
+      - name: Upload downloadable AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: Eden-HD4000-IvyBridge-AVX1-AppImage
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
+# Trigger build after NCA ID formatting compatibility fixes
