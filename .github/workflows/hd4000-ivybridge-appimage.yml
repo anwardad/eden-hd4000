@@ -325,6 +325,3 @@ jobs:
           path: artifacts/
           if-no-files-found: error
           retention-days: 14
- <<<"$macros"
-          grep -q '^#define __F16C__ 1
-          export CC="$(command -v clang-19)"
