@@ -4,8 +4,12 @@
 module;
 
 #include <algorithm>
+#include <array>
+#include <exception>
 #include <filesystem>
 #include <format>
+#include <string>
+#include <vector>
 
 #include "common/logging.h"
 
