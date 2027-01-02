@@ -111,7 +111,15 @@ jobs:
           # Match the proven shadPS4 Ivy Bridge workflow: AVX1/F16C allowed, AVX2 and newer disabled.
           flags=(-march=ivybridge -mtune=ivybridge -mno-avx2 -mno-fma -mno-bmi -mno-bmi2 -mno-avx512f -O2)
           macros="$(printf '' | clang-19 "${flags[@]}" -x c -dM -E -)"
-          grep -q '^#define __AVX__ 1
+          grep -q "__AVX__ 1" <<<"$macros"
+          grep -q "__F16C__ 1" <<<"$macros"
+          if grep -Eq "__AVX2__|__FMA__|__BMI__|__BMI2__|__AVX512F__" <<<"$macros"; then
+            echo "Compiler unexpectedly enables an ISA newer than Ivy Bridge."
+            grep -E "__AVX2__|__FMA__|__BMI__|__BMI2__|__AVX512F__" <<<"$macros"
+            exit 1
+          fi
+          echo "Verified Ivy Bridge target: AVX1 + F16C; AVX2/FMA/BMI/BMI2/AVX-512 disabled."
+
           export CC="$(command -v clang-19)"
           export CXX="$(command -v clang++-19)"
           echo "Selected C compiler: $CC"
