@@ -328,4 +328,3 @@ jobs:
  <<<"$macros"
           grep -q '^#define __F16C__ 1
           export CC="$(command -v clang-19)"
-          export CXX="$(command -v clang++-19)"
