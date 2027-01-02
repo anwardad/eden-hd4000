@@ -244,6 +244,11 @@ jobs:
           printf 'Sharun input: %s\n' "${bundle_args[@]}"
           LD_LIBRARY_PATH="$QT_ROOT/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \\
             xvfb-run -a -- ../sharun-aio l -p -v -e -s -k "${bundle_args[@]}"
+          # Sharun can resolve a host Qt library even when the matching Qt runtime is in the input list.
+          # Replace those copies with the exact Qt 6.8.3 libraries used to compile Eden.
+          mkdir -p ./shared/lib
+          cp -aL "$QT_ROOT"/lib/libQt6*.so* ./shared/lib/
+          readelf --version-info ./shared/lib/libQt6Core.so.6 | grep -q "Qt_6.8"
           test -x ./sharun
           ln -f ./sharun ./AppRun
           ./sharun -g
